@@ -1,0 +1,114 @@
+name: 离线下载同步到中国移动云盘
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: '下载链接（JSON 数组或每行一个）'
+        required: true
+        type: string
+      auth:
+        description: '移动云盘 Authorization（Base64，不含 Basic；留空使用仓库 Secret MOBILE_AUTH）'
+        required: false
+        type: string
+      parent_file_id:
+        description: '云盘目标目录 ID（默认 / 为根目录）'
+        required: false
+        default: '/'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cmcc-offline-download
+  cancel-in-progress: false
+
+jobs:
+  download-and-upload:
+    name: 下载并上传到中国移动云盘
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖
+        run: python -m pip install --quiet requests
+
+      - name: 下载文件
+        env:
+          INPUT_URLS: ${{ inputs.urls }}
+        run: |
+          python scripts/download.py \
+            --urls "$INPUT_URLS" \
+            --out downloads \
+            --manifest downloads/manifest.json
+
+      - name: 上传到中国移动云盘
+        if: always()
+        env:
+          MOBILE_AUTH: ${{ inputs.auth || secrets.MOBILE_AUTH }}
+          PARENT_FILE_ID: ${{ inputs.parent_file_id || '/' }}
+        run: |
+          if [ -z "$MOBILE_AUTH" ]; then
+            echo "::error::未配置移动云盘 Authorization，请在页面输入或设置仓库 Secret MOBILE_AUTH"
+            exit 1
+          fi
+          if [ ! -f downloads/manifest.json ]; then
+            echo "::error::下载清单不存在，跳过上传"
+            exit 1
+          fi
+          python scripts/cmcc_upload.py \
+            --auth "$MOBILE_AUTH" \
+            --manifest downloads/manifest.json \
+            --parent-file-id "$PARENT_FILE_ID"
+
+      - name: 生成任务报告
+        if: always()
+        run: |
+          {
+            echo "## 离线下载同步报告"
+            echo ""
+            echo "- 触发时间: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo "- 目标目录: ${{ inputs.parent_file_id || '/' }}"
+            echo ""
+            if [ -f downloads/manifest.json ]; then
+              echo "### 下载结果"
+              python -c "
+          import json
+          d = json.load(open('downloads/manifest.json', encoding='utf-8'))
+          print('| 文件 | 大小 | 状态 |')
+          print('| --- | --- | --- |')
+          for f in d.get('files', []):
+              print(f\"| {f['name']} | {f['size']} B | 已下载 |\")
+          for f in d.get('failed', []):
+              print(f\"| {f['url']} | - | 失败: {f.get('error','')} |\")
+          "
+            fi
+            echo ""
+            if [ -f downloads/upload-report.json ]; then
+              echo "### 云盘上传结果"
+              python -c "
+          import json
+          for r in json.load(open('downloads/upload-report.json', encoding='utf-8')):
+              print(f\"- {r['name']}: {r['status']}\" + (f\" ({r.get('error','')})\" if r.get('error') else ''))
+          "
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 保存任务报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cmcc-sync-report
+          path: |
+            downloads/manifest.json
+            downloads/upload-report.json
+          if-no-files-found: ignore
+          retention-days: 7
