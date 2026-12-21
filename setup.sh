@@ -22,7 +22,7 @@ if [ ! -d .git ]; then
 fi
 git remote remove origin 2>/dev/null || true
 git remote add origin "https://x-access-token:${GITHUB_PAT}@github.com/${GITHUB_REPO}.git"
-git add .github functions scripts index.html setup.sh deploy.sh .gitignore
+git add .github functions scripts index.html setup.sh deploy.sh package.json package-lock.json .gitignore
 git -c user.name="cmcc-sync" -c user.email="cmcc-sync@local" commit -m "init: offline download sync to cmcc cloud" || true
 git push -u origin main --force
 

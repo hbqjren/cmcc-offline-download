@@ -17,6 +17,9 @@ mkdir -p .cf-dist
 cp index.html .cf-dist/
 cp -r functions .cf-dist/
 
+echo "==> 准备 Functions 依赖"
+npm install --omit=dev --registry=https://registry.npmjs.org --no-audit --no-fund >/dev/null
+
 echo "==> 部署 Cloudflare Pages 项目: $PROJECT"
 CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" \
 CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT_ID" \

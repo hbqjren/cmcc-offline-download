@@ -1,5 +1,9 @@
 // Cloudflare Pages Function: 校验并更新移动云盘 Authorization
-// 可选环境变量: CF_API_TOKEN, CF_ACCOUNT_ID, CF_PAGES_PROJECT（用于同步后端默认 Secret）
+// 同步范围：当前浏览器（前端 localStorage）、Cloudflare Pages Secret、GitHub Actions Secret
+// 可选环境变量: CF_API_TOKEN, CF_ACCOUNT_ID, CF_PAGES_PROJECT, GITHUB_PAT, GITHUB_REPO
+
+import nacl from "tweetnacl";
+import { blake2b } from "blakejs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" };
 
@@ -11,6 +15,84 @@ function decodeBase64Utf8(value) {
   const binary = atob(value);
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   return new TextDecoder("utf-8").decode(bytes);
+}
+
+function base64ToBytes(value) {
+  return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+async function syncPagesSecret(env, raw) {
+  if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID || !env.CF_PAGES_PROJECT) return "skip";
+  const projectUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/pages/projects/${env.CF_PAGES_PROJECT}`;
+  // 注意：Cloudflare API 读取 secret_text 时 value 为空，不能整体回写 env_vars，
+  // 否则会把其他 Secrets 清空；这里只提交 MOBILE_AUTH 一项。
+  const patchRes = await fetch(projectUrl, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${env.CF_API_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      deployment_configs: {
+        production: {
+          env_vars: { MOBILE_AUTH: { type: "secret_text", value: raw } },
+        },
+      },
+    }),
+  });
+  return patchRes.ok ? "ok" : `PATCH ${patchRes.status}`;
+}
+
+async function syncGithubSecret(env, raw) {
+  if (!env.GITHUB_PAT || !env.GITHUB_REPO) return "skip";
+  const headers = {
+    Authorization: `Bearer ${env.GITHUB_PAT}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "cmcc-offline-download",
+  };
+  const keyRes = await fetch(
+    `https://api.github.com/repos/${env.GITHUB_REPO}/actions/secrets/public-key`,
+    { headers }
+  );
+  if (!keyRes.ok) return `KEY ${keyRes.status}`;
+  // key_id 为 19 位数字，必须按字符串提取，避免 JSON.parse 精度丢失导致 422
+  const keyText = await keyRes.text();
+  const keyIdMatch = keyText.match(/"key_id"\s*:\s*"?(\d+)"?/);
+  const keyMatch = keyText.match(/"key"\s*:\s*"([^"]+)"/);
+  if (!keyIdMatch || !keyMatch) return "KEY parse";
+  const key_id = keyIdMatch[1];
+  const recipientPk = base64ToBytes(keyMatch[1]);
+  // libsodium crypto_box_seal: ephemeral_pk || crypto_box(msg, blake2b(ephemeral_pk || pk, 24), pk, ephemeral_sk)
+  const ephemeral = nacl.box.keyPair();
+  const nonceInput = new Uint8Array(ephemeral.publicKey.length + recipientPk.length);
+  nonceInput.set(ephemeral.publicKey, 0);
+  nonceInput.set(recipientPk, ephemeral.publicKey.length);
+  const nonce = blake2b(nonceInput, null, 24);
+  const box = nacl.box(
+    new TextEncoder().encode(raw),
+    nonce,
+    recipientPk,
+    ephemeral.secretKey
+  );
+  const sealed = new Uint8Array(ephemeral.publicKey.length + box.length);
+  sealed.set(ephemeral.publicKey, 0);
+  sealed.set(box, ephemeral.publicKey.length);
+  const putRes = await fetch(
+    `https://api.github.com/repos/${env.GITHUB_REPO}/actions/secrets/MOBILE_AUTH`,
+    {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ encrypted_value: bytesToBase64(sealed), key_id }),
+    }
+  );
+  return putRes.ok ? "ok" : `PUT ${putRes.status}`;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -37,48 +119,26 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: false, error: "Authorization 不是合法的 Base64 编码" }, 400);
   }
 
-  let synced = false;
-  if (env.CF_API_TOKEN && env.CF_ACCOUNT_ID && env.CF_PAGES_PROJECT) {
-    try {
-      const projectUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/pages/projects/${env.CF_PAGES_PROJECT}`;
-      const getRes = await fetch(projectUrl, {
-        headers: { Authorization: `Bearer ${env.CF_API_TOKEN}` },
-      });
-      if (getRes.ok) {
-        const project = (await getRes.json()).result || {};
-        const prod = project.deployment_configs?.production || {};
-        const envVars = { ...(prod.env_vars || {}) };
-        envVars.MOBILE_AUTH = { type: "secret_text", value: raw };
-        const patchRes = await fetch(projectUrl, {
-          method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${env.CF_API_TOKEN}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            deployment_configs: {
-              production: {
-                env_vars: envVars,
-                ...(prod.compatibility_date ? { compatibility_date: prod.compatibility_date } : {}),
-                ...(prod.compatibility_flags ? { compatibility_flags: prod.compatibility_flags } : {}),
-                ...(prod.wrangler_config_hash ? { wrangler_config_hash: prod.wrangler_config_hash } : {}),
-              },
-            },
-          }),
-        });
-        synced = patchRes.ok;
-      }
-    } catch (_) {}
-  }
+  let pagesSync = "error";
+  let githubSync = "error";
+  try { pagesSync = await syncPagesSecret(env, raw); } catch (_) {}
+  try { githubSync = await syncGithubSecret(env, raw); } catch (_) {}
+  const pagesSynced = pagesSync === "ok";
+  const githubSynced = githubSync === "ok";
 
   const masked = account.length >= 7 ? account.slice(0, 3) + "****" + account.slice(-4) : "****";
+  const targets = [];
+  if (pagesSynced) targets.push("后端默认配置");
+  if (githubSynced) targets.push("GitHub Secrets");
   return json({
     ok: true,
     auth: raw,
     account_masked: masked,
-    backend_synced: synced,
-    message: synced
-      ? `授权已更新并同步到后端默认配置（账号 ${masked}）`
+    backend_synced: pagesSynced,
+    github_synced: githubSynced,
+    sync_status: { pages: pagesSync, github: githubSync },
+    message: targets.length
+      ? `授权已更新并同步到${targets.join("、")}（账号 ${masked}）`
       : `授权已更新并保存在当前浏览器（账号 ${masked}）`,
   });
 }
