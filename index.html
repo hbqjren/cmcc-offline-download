@@ -86,8 +86,8 @@
     .hint { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
     .hint.ok { color: var(--ok); }
     .hint.err { color: var(--err); }
-    .divider { height: 1px; background: var(--border); margin: 22px 0; }
-    .small-input { max-width: 260px; }
+    .block + .block { margin-top: 20px; }
+    .block-title { margin: 0 0 14px; font-size: 16px; font-weight: 700; }
     a { color: #9fc0ff; text-decoration: none; }
     a:hover { text-decoration: underline; }
     footer { margin-top: 20px; text-align: center; font-size: 12px; color: #6d7ba0; }
@@ -146,7 +146,6 @@
     @media (max-width: 640px) {
       .row { flex-direction: column; }
       .btn-primary { min-height: 46px; }
-      .small-input { max-width: none; }
     }
   </style>
 </head>
@@ -158,52 +157,49 @@
       <p class="sub">粘贴一个或多个下载链接，后台自动下载并转存到中国移动云盘；支持随时更新云盘 Authorization。</p>
     </header>
 
-    <div class="card">
-      <div class="field">
-        <label for="urls">下载链接（每行一个，支持多个下载）</label>
-        <div class="row">
-          <textarea id="urls" placeholder="https://example.com/file1.zip&#10;https://example.com/file2.mp4"></textarea>
-          <button id="downloadBtn" class="btn-primary">下载</button>
+    <section class="block">
+      <div class="card">
+        <div class="field">
+          <label for="urls">下载链接（每行一个，支持多个下载）</label>
+          <div class="row">
+            <textarea id="urls" placeholder="https://example.com/file1.zip&#10;https://example.com/file2.mp4"></textarea>
+            <button id="downloadBtn" class="btn-primary">下载</button>
+          </div>
+          <div class="hint" id="urlHint">支持 HTTP/HTTPS 直链，单次最多 20 个；同名文件会自动编号，不会互相覆盖。</div>
         </div>
-        <div class="hint" id="urlHint">支持 HTTP/HTTPS 直链，单次最多 20 个；同名文件会自动编号，不会互相覆盖。</div>
       </div>
 
-      <div class="divider"></div>
-
-      <div class="field">
-        <label for="auth">移动云盘 Authorization 更新</label>
-        <div class="row">
-          <input id="auth" type="password" autocomplete="off" spellcheck="false"
-                 placeholder="粘贴新的 Authorization（Base64，不含 Basic 前缀）" />
-          <button id="updateAuthBtn" class="btn-ghost">更新授权</button>
-          <button id="toggleAuthBtn" class="btn-ghost">显示</button>
+      <div class="progress-panel" id="progressPanel">
+        <div class="progress-head">
+          <h2 id="progressTitle">实时进度</h2>
+          <span class="meta" id="progressMeta">等待数据...</span>
         </div>
-        <div class="hint" id="authHint">留空则使用当前生效授权；更新后保存在本浏览器并自动用于后续下载任务。</div>
+        <div class="progress-detail">详情: <a id="actionsLink" href="https://github.com/hbqjren/cmcc-offline-download/actions/workflows/offline-download.yml" target="_blank" rel="noopener noreferrer">当前GitHub Actions 网站</a></div>
+        <div class="overall" id="overallText">准备中</div>
+        <div class="bar" id="overallBar"><i></i></div>
+
+        <div class="section-title" id="downloadSection">aria2c 下载进度</div>
+        <div id="downloadList"></div>
+
+        <div class="section-title upload" id="uploadSection">云盘分片上传进度</div>
+        <div id="uploadList"></div>
       </div>
+    </section>
 
-      <div class="field">
-        <label for="parentId">云盘目标目录 ID（可选）</label>
-        <input id="parentId" class="small-input" type="text" value="/" placeholder="/ 表示根目录" />
-        <div class="hint">默认上传到个人云根目录；如需指定文件夹，可填写该文件夹的 fileId。</div>
+    <section class="block">
+      <div class="card">
+        <h2 class="block-title">移动云盘 Authorization 更新</h2>
+        <div class="field">
+          <div class="row">
+            <input id="auth" type="password" autocomplete="off" spellcheck="false"
+                   placeholder="粘贴新的 Authorization（Base64，不含 Basic 前缀）" />
+            <button id="updateAuthBtn" class="btn-ghost">更新授权</button>
+            <button id="toggleAuthBtn" class="btn-ghost">显示</button>
+          </div>
+          <div class="hint" id="authHint">留空则使用当前生效授权；更新后保存在本浏览器并自动用于后续下载任务。</div>
+        </div>
       </div>
-
-    </div>
-
-    <div class="progress-panel" id="progressPanel">
-      <div class="progress-head">
-        <h2 id="progressTitle">实时进度</h2>
-        <span class="meta" id="progressMeta">等待数据...</span>
-      </div>
-      <div class="progress-detail">详情: <a id="actionsLink" href="https://github.com/hbqjren/cmcc-offline-download/actions/workflows/offline-download.yml" target="_blank" rel="noopener noreferrer">当前GitHub Actions 网站</a></div>
-      <div class="overall" id="overallText">准备中</div>
-      <div class="bar" id="overallBar"><i></i></div>
-
-      <div class="section-title" id="downloadSection">aria2c 下载进度</div>
-      <div id="downloadList"></div>
-
-      <div class="section-title upload" id="uploadSection">云盘分片上传进度</div>
-      <div id="uploadList"></div>
-    </div>
+    </section>
 
     <footer>凭证仅用于服务端任务转发，不会写入前端页面源码</footer>
   </div>
@@ -423,11 +419,7 @@
         const res = await fetch("/api/submit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            urls: lines,
-            auth,
-            parent_file_id: $("parentId").value.trim() || "/",
-          }),
+          body: JSON.stringify({ urls: lines, auth }),
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || "提交失败");
