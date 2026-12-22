@@ -62,7 +62,9 @@ jobs:
 
       - name: 上传到中国移动云盘
         if: always()
+        timeout-minutes: 100
         env:
+          PYTHONUNBUFFERED: "1"
           MOBILE_AUTH: ${{ inputs.auth || secrets.MOBILE_AUTH }}
           PARENT_FILE_ID: ${{ inputs.parent_file_id || '/' }}
         run: python scripts/cmcc_upload.py --manifest downloads/manifest.json --parent-file-id "$PARENT_FILE_ID"
