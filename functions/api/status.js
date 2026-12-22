@@ -6,6 +6,17 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
 
+// 固定按北京时间（UTC+8）格式化 GitHub Actions 的 UTC 时间
+function toBeijingTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const bj = new Date(d.getTime() + 8 * 60 * 60 * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${bj.getUTCFullYear()}-${p(bj.getUTCMonth() + 1)}-${p(bj.getUTCDate())} ` +
+    `${p(bj.getUTCHours())}:${p(bj.getUTCMinutes())}:${p(bj.getUTCSeconds())}`;
+}
+
 export async function onRequestGet({ env, request }) {
   const pat = env.GITHUB_PAT;
   const repo = env.GITHUB_REPO;
@@ -37,6 +48,7 @@ export async function onRequestGet({ env, request }) {
       status: r.status,
       conclusion: r.conclusion,
       created_at: r.created_at,
+      created_at_bj: toBeijingTime(r.created_at),
       html_url: r.html_url,
       display_title: r.display_title,
     });
