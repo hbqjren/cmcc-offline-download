@@ -65,19 +65,7 @@ jobs:
         env:
           MOBILE_AUTH: ${{ inputs.auth || secrets.MOBILE_AUTH }}
           PARENT_FILE_ID: ${{ inputs.parent_file_id || '/' }}
-        run: |
-          if [ -z "$MOBILE_AUTH" ]; then
-            echo "::error::未配置移动云盘 Authorization，请在页面输入或设置仓库 Secret MOBILE_AUTH"
-            exit 1
-          fi
-          if [ ! -f downloads/manifest.json ]; then
-            echo "::error::下载清单不存在，跳过上传"
-            exit 1
-          fi
-          python scripts/cmcc_upload.py \
-            --auth "$MOBILE_AUTH" \
-            --manifest downloads/manifest.json \
-            --parent-file-id "$PARENT_FILE_ID"
+        run: python scripts/cmcc_upload.py --manifest downloads/manifest.json --parent-file-id "$PARENT_FILE_ID"
 
       - name: 生成任务报告
         if: always()

@@ -269,10 +269,18 @@ class PersonalCloudClient:
 
 def main():
     parser = argparse.ArgumentParser(description="上传文件到中国移动云盘（新个人云）")
-    parser.add_argument("--auth", required=True, help="移动云盘 Authorization（Base64，不含 Basic）")
+    parser.add_argument("--auth", default="", help="移动云盘 Authorization（Base64，不含 Basic；留空读取环境变量 MOBILE_AUTH）")
     parser.add_argument("--manifest", required=True, help="下载清单 JSON 文件路径")
     parser.add_argument("--parent-file-id", default="/", help="目标目录 ID，默认 / 为根目录")
     args = parser.parse_args()
+
+    auth = args.auth.strip() or os.environ.get("MOBILE_AUTH", "").strip()
+    if not auth:
+        print("::error::未配置移动云盘 Authorization，请在页面输入或设置仓库 Secret MOBILE_AUTH", file=sys.stderr)
+        return 1
+    if not os.path.isfile(args.manifest):
+        print("::error::下载清单不存在，跳过上传", file=sys.stderr)
+        return 1
 
     with open(args.manifest, "r", encoding="utf-8") as fh:
         manifest = json.load(fh)
@@ -281,7 +289,7 @@ def main():
         print("没有可上传的文件", file=sys.stderr)
         return 0
 
-    client = PersonalCloudClient(args.auth)
+    client = PersonalCloudClient(auth)
     results = []
     for item in items:
         path = item.get("path") if isinstance(item, dict) else item
