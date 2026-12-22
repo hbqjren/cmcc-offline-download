@@ -19,9 +19,11 @@ import urllib.parse
 import requests
 
 ROUTE_URL = "https://user-njs.yun.139.com/user/route/qryRoutePolicy"
-PART_SIZE = 100 * 1024 * 1024  # 100 MiB，与网页端一致
+PART_SIZE = 20 * 1024 * 1024  # 20 MiB，减小单次 PUT 体积以降低写超时概率
 MAX_PARTS_PER_REQUEST = 100
 CHUNK_READ = 1024 * 1024
+MAX_RETRIES = 5
+RETRY_BASE_DELAY = 2  # 指数退避基数（秒）：2/4/8/16
 
 
 class CloudAuthError(RuntimeError):
@@ -90,16 +92,28 @@ def parse_auth(auth: str) -> str:
 
 def post_json(session: requests.Session, url: str, payload: dict, auth: str) -> dict:
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
-    resp = session.post(url, data=body.encode("utf-8"), headers=sign_headers(body, auth), timeout=45)
-    try:
-        result = resp.json()
-    except ValueError as exc:
-        raise CloudUploadError(f"接口返回非 JSON（HTTP {resp.status_code}）") from exc
-    if resp.status_code != 200 or result.get("success") is not True or str(result.get("code")) not in ("0", "0000"):
-        raise CloudUploadError(
-            f"云盘接口失败（HTTP {resp.status_code}, code={result.get('code')}）: {result.get('message')}"
-        )
-    return result
+    last_err = None
+    for attempt in range(3):
+        try:
+            resp = session.post(url, data=body.encode("utf-8"), headers=sign_headers(body, auth), timeout=45)
+            if resp.status_code >= 500:
+                raise requests.HTTPError(f"HTTP {resp.status_code}", response=resp)
+            try:
+                result = resp.json()
+            except ValueError as exc:
+                raise CloudUploadError(f"接口返回非 JSON（HTTP {resp.status_code}）") from exc
+            if resp.status_code != 200 or result.get("success") is not True or str(result.get("code")) not in ("0", "0000"):
+                raise CloudUploadError(
+                    f"云盘接口失败（HTTP {resp.status_code}, code={result.get('code')}）: {result.get('message')}"
+                )
+            return result
+        except requests.RequestException as exc:
+            last_err = exc
+            if attempt < 2:
+                delay = RETRY_BASE_DELAY * (2 ** attempt)
+                print(f"[RETRY {attempt + 1}/2] 请求失败: {exc}，{delay}s 后重试", file=sys.stderr)
+                time.sleep(delay)
+    raise CloudUploadError(f"请求失败: {last_err}")
 
 
 class PersonalCloudClient:
@@ -162,7 +176,7 @@ class PersonalCloudClient:
             "Referer": "https://yun.139.com/",
         }
         last_err = None
-        for attempt in range(3):
+        for attempt in range(MAX_RETRIES):
             try:
                 with open(file_path, "rb") as fh:
                     fh.seek(offset)
@@ -173,9 +187,14 @@ class PersonalCloudClient:
                 if resp.status_code == 200:
                     return
                 last_err = f"HTTP {resp.status_code}"
+                if resp.status_code < 500:
+                    break
             except requests.RequestException as exc:
                 last_err = str(exc)
-            time.sleep(1 + attempt)
+            if attempt + 1 < MAX_RETRIES:
+                delay = RETRY_BASE_DELAY * (2 ** attempt)
+                print(f"[RETRY {attempt + 1}/{MAX_RETRIES - 1}] 分片 {part_number} 上传失败: {last_err}，{delay}s 后重试", file=sys.stderr)
+                time.sleep(delay)
         raise CloudUploadError(f"分片 {part_number} 上传失败: {last_err}")
 
     def upload_file(self, file_path: str, name: str = None, parent_file_id: str = "/") -> dict:
