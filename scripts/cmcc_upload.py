@@ -24,6 +24,8 @@ import urllib.parse
 
 import requests
 
+from progress_reporter import ProgressReporter, make_upload_item
+
 ROUTE_URL = "https://user-njs.yun.139.com/user/route/qryRoutePolicy"
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -243,12 +245,15 @@ class PersonalCloudClient:
                 time.sleep(delay)
         raise CloudUploadError(f"分片 {part_number} 上传失败: {last_err}（超时 {timeout}s）")
 
-    def upload_file(self, file_path: str, name: str = None, parent_file_id: str = "/") -> dict:
+    def upload_file(self, file_path: str, name: str = None, parent_file_id: str = "/",
+                    progress_cb=None) -> dict:
         name = name or os.path.basename(file_path)
         size = os.path.getsize(file_path)
         if size <= 0:
             raise CloudUploadError(f"跳过空文件: {name}")
         content_hash = self.sha256_file(file_path)
+        if progress_cb:
+            progress_cb(uploaded_parts=0, uploaded_bytes=0, speed=0, elapsed=0, eta=0, reset=True)
         part_infos = self.build_part_infos(size)
         first_parts = part_infos[:MAX_PARTS_PER_REQUEST]
 
@@ -268,6 +273,8 @@ class PersonalCloudClient:
         max_attempts = 2 if size > 500 * 1024 * 1024 else SESSION_RETRIES
         last_err = None
         for attempt in range(1, max_attempts + 1):
+            if progress_cb:
+                progress_cb(uploaded_parts=0, uploaded_bytes=0, speed=0, elapsed=0, eta=0, reset=True)
             fh = open(file_path, "rb")
             data = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
             put_session = requests.Session()
@@ -277,10 +284,16 @@ class PersonalCloudClient:
                 upload_id = created.get("uploadId")
 
                 if created.get("exist") is True:
+                    if progress_cb:
+                        progress_cb(uploaded_parts=len(part_infos), uploaded_bytes=size,
+                                    speed=0, elapsed=0, eta=0, status="exists")
                     return {"name": name, "size": size, "status": "exists", "rapid_upload": True}
 
                 upload_parts = created.get("partInfos") or []
                 if not upload_parts:
+                    if progress_cb:
+                        progress_cb(uploaded_parts=len(part_infos), uploaded_bytes=size,
+                                    speed=0, elapsed=0, eta=0, status="rapid_upload")
                     return {"name": name, "size": size, "status": "rapid_upload", "rapid_upload": True}
 
                 # 超过 100 片时补取后续分片上传地址
@@ -302,6 +315,7 @@ class PersonalCloudClient:
                     flush=True,
                 )
                 t0 = time.time()
+                uploaded_bytes = 0
                 # 139 分片必须顺序上传；并发会触发 InvalidPartOrder
                 for idx, item in enumerate(upload_parts):
                     number = item["partNumber"]
@@ -313,6 +327,19 @@ class PersonalCloudClient:
                     pt0 = time.time()
                     self._put_part(put_session, url, chunk, number)
                     pdt = max(0.001, time.time() - pt0)
+                    uploaded_bytes += len(chunk)
+                    elapsed = max(0.001, time.time() - t0)
+                    speed = uploaded_bytes / elapsed
+                    eta = max(0, (size - uploaded_bytes) / speed) if speed > 0 else 0
+                    if progress_cb:
+                        progress_cb(
+                            uploaded_parts=idx + 1,
+                            uploaded_bytes=uploaded_bytes,
+                            speed=speed,
+                            elapsed=elapsed,
+                            eta=eta,
+                            status="uploading",
+                        )
                     print(
                         f"[UPLOAD] 片{idx + 1}/{len(upload_parts)} ok {len(chunk) / 1048576:.1f}MB "
                         f"{pdt:.1f}s ({len(chunk) / 1024 / pdt:.0f}KB/s)",
@@ -382,26 +409,94 @@ def main():
         print("没有可上传的文件", file=sys.stderr, flush=True)
         return 0
 
-    client = PersonalCloudClient(auth)
-    results = []
+    reporter = ProgressReporter(phase="upload", stage_text="分片上传中")
+    downloads = []
+    uploads = []
     for item in items:
         path = item.get("path") if isinstance(item, dict) else item
         name = item.get("name") if isinstance(item, dict) else None
+        name = name or os.path.basename(path or "")
+        size = 0
+        if isinstance(item, dict) and item.get("size"):
+            size = int(item["size"])
+        elif path and os.path.isfile(path):
+            size = os.path.getsize(path)
+        parts = PersonalCloudClient.build_part_infos(size) if size > 0 else []
+        part_size = parts[0]["partSize"] if parts else 0
+        downloads.append({
+            "name": name,
+            "url": item.get("url", "") if isinstance(item, dict) else "",
+            "status": "complete",
+            "completed": size,
+            "total": size,
+            "speed": 0,
+            "connections": 8,
+            "eta": 0,
+            "error": "",
+        })
+        uploads.append(make_upload_item(name, size, len(parts), part_size))
+    reporter.set_downloads(downloads)
+    reporter.set_uploads(uploads)
+    reporter.publish(stage_text="开始分片上传", message=f"共 {len(items)} 个文件")
+
+    def make_progress_cb(slot):
+        def cb(uploaded_parts=0, uploaded_bytes=0, speed=0, elapsed=0, eta=0,
+               reset=False, status=None):
+            slot["uploaded_parts"] = uploaded_parts
+            slot["uploaded_bytes"] = uploaded_bytes
+            slot["speed"] = speed
+            slot["elapsed"] = elapsed
+            slot["eta"] = eta
+            if status:
+                slot["status"] = status
+            elif not reset:
+                slot["status"] = "uploading"
+            reporter.publish(stage_text=f"分片上传中 · {slot['name']}")
+        return cb
+
+    client = PersonalCloudClient(auth)
+    results = []
+    for idx, item in enumerate(items):
+        path = item.get("path") if isinstance(item, dict) else item
+        name = item.get("name") if isinstance(item, dict) else None
+        slot = uploads[idx]
         if not path or not os.path.isfile(path):
+            slot["status"] = "failed"
+            slot["error"] = "文件不存在"
             results.append({"name": name or path, "status": "failed", "error": "文件不存在"})
+            reporter.publish(stage_text="文件不存在")
             continue
+        slot["status"] = "uploading"
         try:
-            res = client.upload_file(path, name=name, parent_file_id=args.parent_file_id)
+            res = client.upload_file(
+                path, name=name, parent_file_id=args.parent_file_id,
+                progress_cb=make_progress_cb(slot),
+            )
             results.append(res)
+            slot["status"] = res["status"] if res["status"] in ("exists", "rapid_upload") else "uploaded"
+            slot["uploaded_parts"] = slot["total_parts"]
+            slot["uploaded_bytes"] = slot["size"]
+            slot["speed"] = 0
+            slot["eta"] = 0
+            reporter.publish(stage_text=f"已完成 · {slot['name']}")
             print(f"[OK] {res['name']} ({res['size']} bytes, {res['status']})", flush=True)
         except Exception as exc:
+            slot["status"] = "failed"
+            slot["error"] = str(exc)
             results.append({"name": name or os.path.basename(path), "status": "failed", "error": str(exc)})
+            reporter.publish(stage_text=f"上传失败 · {slot['name']}")
             print(f"[FAIL] {name or os.path.basename(path)}: {exc}", file=sys.stderr, flush=True)
 
     report_path = os.path.join(os.path.dirname(os.path.abspath(args.manifest)), "upload-report.json")
     with open(report_path, "w", encoding="utf-8") as fh:
         json.dump(results, fh, ensure_ascii=False, indent=2)
     ok = sum(1 for r in results if r["status"] != "failed")
+    reporter.publish(
+        phase="done" if ok == len(results) else "error",
+        stage_text="全部完成" if ok == len(results) else "部分失败",
+        message=f"上传成功 {ok}/{len(results)}",
+    )
+    reporter.close()
     print(f"上传完成: 成功 {ok}/{len(results)}，报告: {report_path}", flush=True)
     return 0 if ok == len(results) else 1
 

@@ -35,7 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p scripts downloads
-          for f in scripts/download.py scripts/cmcc_upload.py; do
+          for f in scripts/download.py scripts/cmcc_upload.py scripts/progress_reporter.py; do
             curl -fsSL \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github.raw" \
@@ -48,12 +48,18 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: 安装依赖
-        run: python -m pip install --quiet requests
+      - name: 安装依赖与 aria2c
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2
+          python -m pip install --quiet requests
+          aria2c --version | head -1
 
-      - name: 下载文件
+      - name: 下载文件（aria2c）
         env:
           INPUT_URLS: ${{ inputs.urls }}
+          PROGRESS_ENDPOINT: ${{ vars.PROGRESS_ENDPOINT || 'https://cmcc-offline-download.pages.dev/api/progress' }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
         run: |
           python scripts/download.py \
             --urls "$INPUT_URLS" \
@@ -67,6 +73,8 @@ jobs:
           PYTHONUNBUFFERED: "1"
           MOBILE_AUTH: ${{ inputs.auth || secrets.MOBILE_AUTH }}
           PARENT_FILE_ID: ${{ inputs.parent_file_id || '/' }}
+          PROGRESS_ENDPOINT: ${{ vars.PROGRESS_ENDPOINT || 'https://cmcc-offline-download.pages.dev/api/progress' }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
         run: python scripts/cmcc_upload.py --manifest downloads/manifest.json --parent-file-id "$PARENT_FILE_ID"
 
       - name: 生成任务报告

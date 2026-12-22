@@ -109,6 +109,57 @@
     a { color: #9fc0ff; text-decoration: none; }
     a:hover { text-decoration: underline; }
     footer { margin-top: 20px; text-align: center; font-size: 12px; color: #6d7ba0; }
+
+    .progress-panel {
+      margin-top: 18px; padding: 20px; border-radius: 18px;
+      background: var(--card); border: 1px solid var(--border);
+      backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(0, 0, 0, .28);
+      display: none;
+    }
+    .progress-panel.show { display: block; }
+    .progress-head {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .progress-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .progress-head .meta { font-size: 12px; color: var(--muted); }
+    .bar {
+      height: 8px; border-radius: 999px; overflow: hidden;
+      background: rgba(255, 255, 255, .09); margin-top: 8px;
+    }
+    .bar > i {
+      display: block; height: 100%; width: 0%;
+      border-radius: 999px; transition: width .35s ease;
+      background: linear-gradient(90deg, var(--brand), var(--brand2));
+    }
+    .bar.upload > i { background: linear-gradient(90deg, #34d399, #10b981); }
+    .bar.done > i { background: linear-gradient(90deg, #34d399, #4f8cff); }
+    .section-title {
+      margin: 20px 0 10px; font-size: 13px; font-weight: 700;
+      color: #cbd5f5; display: flex; align-items: center; gap: 8px;
+    }
+    .section-title::before {
+      content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--brand);
+    }
+    .section-title.upload::before { background: var(--ok); }
+    .task-item {
+      padding: 12px 14px; border-radius: 12px; margin-bottom: 8px;
+      background: rgba(8, 12, 26, .5); border: 1px solid var(--border);
+    }
+    .task-row {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; flex-wrap: wrap; font-size: 13px;
+    }
+    .task-name {
+      font-weight: 600; max-width: 60%; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+    .task-metrics { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .task-state { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(79,140,255,.18); color: #bcd4ff; }
+    .task-state.ok { background: rgba(52,211,153,.18); color: var(--ok); }
+    .task-state.err { background: rgba(251,113,133,.18); color: var(--err); }
+    .task-error { margin-top: 6px; font-size: 12px; color: var(--err); word-break: break-all; }
+    .overall { margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
     @media (max-width: 640px) {
       .row { flex-direction: column; }
       .btn-primary { min-height: 46px; }
@@ -160,6 +211,21 @@
         </div>
         <pre id="resultDetail"></pre>
       </div>
+    </div>
+
+    <div class="progress-panel" id="progressPanel">
+      <div class="progress-head">
+        <h2 id="progressTitle">实时进度</h2>
+        <span class="meta" id="progressMeta">等待数据...</span>
+      </div>
+      <div class="overall" id="overallText">准备中</div>
+      <div class="bar" id="overallBar"><i></i></div>
+
+      <div class="section-title" id="downloadSection">aria2c 下载进度</div>
+      <div id="downloadList"></div>
+
+      <div class="section-title upload" id="uploadSection">云盘分片上传进度</div>
+      <div id="uploadList"></div>
     </div>
 
     <footer>凭证仅用于服务端任务转发，不会写入前端页面源码</footer>
@@ -250,7 +316,113 @@
       }
     });
 
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function fmtBytes(n) {
+      n = Number(n) || 0;
+      if (n < 1024) return Math.round(n) + " B";
+      const units = ["KB", "MB", "GB", "TB"];
+      let i = -1;
+      do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+      return n.toFixed(n >= 100 ? 0 : 1) + " " + units[i];
+    }
+
+    function fmtSpeed(n) {
+      return Number(n) > 0 ? fmtBytes(n) + "/s" : "-";
+    }
+
+    function fmtEta(sec) {
+      sec = Math.round(Number(sec) || 0);
+      if (sec <= 0) return "--";
+      if (sec < 60) return sec + "s";
+      if (sec < 3600) return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
+      return Math.floor(sec / 3600) + "h " + Math.floor((sec % 3600) / 60) + "m";
+    }
+
+    const DL_STATE = { waiting: "排队中", active: "下载中", complete: "已下载", error: "下载失败" };
+    const UL_STATE = {
+      pending: "等待中", uploading: "上传中", uploaded: "已上传",
+      exists: "已存在", rapid_upload: "秒传", failed: "上传失败"
+    };
+
+    function renderTaskList(el, items, kind) {
+      if (!items || !items.length) {
+        el.innerHTML = '<div class="hint">暂无任务</div>';
+        return;
+      }
+      el.innerHTML = items.map(item => {
+        let pct, state, cls, metrics;
+        if (kind === "download") {
+          pct = item.total > 0 ? Math.min(100, item.completed / item.total * 100)
+            : (item.status === "complete" ? 100 : 0);
+          state = DL_STATE[item.status] || item.status;
+          cls = item.status === "complete" ? "ok" : item.status === "error" ? "err" : "";
+          metrics = `${pct.toFixed(1)}% · ${fmtBytes(item.completed)} / ${item.total > 0 ? fmtBytes(item.total) : "未知"}` +
+            ` · ${fmtSpeed(item.speed)} · ${item.connections || 0} 连接 · ETA ${fmtEta(item.eta)}`;
+        } else {
+          pct = item.total_parts > 0 ? Math.min(100, item.uploaded_parts / item.total_parts * 100)
+            : (["uploaded", "exists", "rapid_upload"].includes(item.status) ? 100 : 0);
+          state = UL_STATE[item.status] || item.status;
+          cls = ["uploaded", "exists", "rapid_upload"].includes(item.status) ? "ok"
+            : item.status === "failed" ? "err" : "";
+          metrics = `${item.uploaded_parts || 0}/${item.total_parts || 0} 片 · ${pct.toFixed(1)}%` +
+            ` · ${fmtBytes(item.uploaded_bytes)} / ${fmtBytes(item.size)}` +
+            ` · ${fmtSpeed(item.speed)} · ETA ${fmtEta(item.eta)}`;
+        }
+        const barCls = "bar" + (kind === "upload" ? " upload" : "");
+        return `<div class="task-item">` +
+          `<div class="task-row"><span class="task-name" title="${esc(item.name)}">${esc(item.name)}</span>` +
+          `<span class="task-state ${cls}">${esc(state)}</span></div>` +
+          `<div class="${barCls}"><i style="width:${pct.toFixed(1)}%"></i></div>` +
+          `<div class="task-metrics" style="margin-top:6px">${metrics}</div>` +
+          (item.error ? `<div class="task-error">${esc(item.error)}</div>` : "") +
+          `</div>`;
+      }).join("");
+    }
+
+    function renderProgress(p) {
+      if (!p) return;
+      if (p.updated_at && Date.now() - new Date(p.updated_at).getTime() > 86400 * 1000) return;
+      $("progressPanel").classList.add("show");
+      const phaseMap = { download: "aria2c 下载中", upload: "分片上传中", done: "全部完成", error: "存在失败" };
+      $("progressTitle").textContent = phaseMap[p.phase] || p.stage_text || "实时进度";
+      $("progressMeta").textContent = "更新于 " + formatBeijingTime(p.updated_at) + "（北京时间）";
+      const t = p.totals || {};
+      const uploading = p.phase === "upload" || p.phase === "done" || p.phase === "error";
+      const pct = uploading
+        ? (t.upload_total > 0 ? Math.min(100, t.upload_bytes / t.upload_total * 100) : 0)
+        : (t.download_total > 0 ? Math.min(100, t.download_bytes / t.download_total * 100) : 0);
+      const text = uploading
+        ? `上传 ${fmtBytes(t.upload_bytes)} / ${fmtBytes(t.upload_total)} · ${fmtSpeed(t.upload_speed)}` +
+          (t.download_total ? ` ｜ 下载已完成 ${fmtBytes(t.download_total)}` : "")
+        : `aria2c 下载 ${fmtBytes(t.download_bytes)} / ${t.download_total ? fmtBytes(t.download_total) : "未知"}` +
+          ` · ${fmtSpeed(t.download_speed)}`;
+      $("overallText").textContent = (p.stage_text ? p.stage_text + " · " : "") + text;
+      $("overallBar").className = "bar" + (["done", "error"].includes(p.phase) ? " done" : uploading ? " upload" : "");
+      $("overallBar").firstElementChild.style.width = pct.toFixed(1) + "%";
+      renderTaskList($("downloadList"), p.downloads, "download");
+      renderTaskList($("uploadList"), p.uploads, "upload");
+    }
+
     let pollTimer = null;
+    let progressTimer = null;
+    async function pollProgress(runId) {
+      try {
+        const res = await fetch("/api/progress" + (runId ? "?run_id=" + encodeURIComponent(runId) : ""));
+        const data = await res.json();
+        if (!data.ok || !data.progress) return;
+        renderProgress(data.progress);
+        if (["done", "error"].includes(data.progress.phase) && progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+      } catch (_) {}
+    }
+
     async function pollStatus(runId) {
       try {
         const res = await fetch("/api/status" + (runId ? "?run_id=" + encodeURIComponent(runId) : ""));
@@ -271,9 +443,9 @@
           "详情: " + run.html_url
         ].join("\n");
         showResult(text + (kind ? " · " + conclusion : ""), "GitHub Actions 任务状态", detail, kind);
-        if (run.status === "completed" && pollTimer) {
-          clearInterval(pollTimer);
-          pollTimer = null;
+        if (run.status === "completed") {
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
         }
       } catch (_) {}
     }
@@ -304,8 +476,11 @@
         setHint("urlHint", "已提交 " + data.count + " 个下载任务，后台正在下载并同步到云盘。", "ok");
         showResult("已提交", data.message, "任务 ID: " + (data.run_id || "查询中") + "\n可在下方查看实时状态", "success");
         if (pollTimer) clearInterval(pollTimer);
+        if (progressTimer) clearInterval(progressTimer);
         pollStatus(data.run_id);
+        pollProgress(data.run_id);
         pollTimer = setInterval(() => pollStatus(data.run_id), 6000);
+        progressTimer = setInterval(() => pollProgress(data.run_id), 2000);
       } catch (err) {
         setHint("urlHint", "提交失败：" + err.message, "err");
         showResult("失败", err.message, "", "failure");
@@ -314,6 +489,9 @@
         btn.textContent = "下载";
       }
     });
+
+    // 页面加载时恢复展示最近一次任务的实时进度
+    pollProgress(null);
   </script>
 </body>
 </html>
