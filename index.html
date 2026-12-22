@@ -158,7 +158,7 @@
           <h2 id="progressTitle">实时进度</h2>
           <span class="meta" id="progressMeta">等待数据...</span>
         </div>
-        <div class="progress-detail">详情: <a id="actionsLink" href="https://github.com/hbqjren/cmcc-offline-download/actions/workflows/offline-download.yml" target="_blank" rel="noopener noreferrer">当前GitHub Actions 网站</a></div>
+        <div class="progress-detail">详情: <a id="actionsLink" href="https://github.com/hbqjren/cmcc-offline-download/actions/workflows/offline-download.yml" target="_blank" rel="noopener noreferrer">当前任务GitHub Actions</a></div>
         <div class="overall" id="overallText">准备中</div>
         <div class="bar" id="overallBar"><i></i></div>
 
@@ -379,7 +379,7 @@
         const run = data.runs[0];
         if (run.html_url) {
           $("actionsLink").href = run.html_url;
-          $("actionsLink").textContent = "当前GitHub Actions 网站";
+          $("actionsLink").textContent = "当前任务GitHub Actions";
         }
         if (run.status === "completed") {
           if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
