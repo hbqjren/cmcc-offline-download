@@ -196,6 +196,17 @@
       $("resultDetail").textContent = detail;
     }
 
+    // 固定按北京时间（UTC+8）展示，不依赖访问者所在时区
+    function formatBeijingTime(value) {
+      if (!value) return "-";
+      const d = new Date(value);
+      if (Number.isNaN(d.getTime())) return String(value);
+      const bj = new Date(d.getTime() + 8 * 60 * 60 * 1000);
+      const p = (n) => String(n).padStart(2, "0");
+      return bj.getUTCFullYear() + "-" + p(bj.getUTCMonth() + 1) + "-" + p(bj.getUTCDate()) +
+        " " + p(bj.getUTCHours()) + ":" + p(bj.getUTCMinutes()) + ":" + p(bj.getUTCSeconds());
+    }
+
     // 初始化本地已保存的授权
     const savedAuth = localStorage.getItem(AUTH_KEY) || "";
     if (savedAuth) {
@@ -256,7 +267,7 @@
         const detail = [
           "任务 ID: " + run.id,
           "状态: " + text + (conclusion ? " / " + conclusion : ""),
-          "创建时间: " + run.created_at,
+          "创建时间: " + (run.created_at_bj || formatBeijingTime(run.created_at)) + "（北京时间）",
           "详情: " + run.html_url
         ].join("\n");
         showResult(text + (kind ? " · " + conclusion : ""), "GitHub Actions 任务状态", detail, kind);
