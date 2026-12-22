@@ -88,24 +88,6 @@
     .hint.err { color: var(--err); }
     .divider { height: 1px; background: var(--border); margin: 22px 0; }
     .small-input { max-width: 260px; }
-    .panel {
-      margin-top: 18px; padding: 14px 16px; border-radius: 12px;
-      background: rgba(8, 12, 26, .55); border: 1px solid var(--border);
-      font-size: 13px; display: none;
-    }
-    .panel.show { display: block; }
-    .panel h3 { margin: 0 0 8px; font-size: 13px; }
-    .panel pre {
-      margin: 0; white-space: pre-wrap; word-break: break-all;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #cbd5f5;
-    }
-    .status-line { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-    .pill {
-      display: inline-block; padding: 2px 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; background: rgba(79,140,255,.2); color: #bcd4ff;
-    }
-    .pill.success { background: rgba(52,211,153,.18); color: var(--ok); }
-    .pill.failure { background: rgba(251,113,133,.18); color: var(--err); }
     a { color: #9fc0ff; text-decoration: none; }
     a:hover { text-decoration: underline; }
     footer { margin-top: 20px; text-align: center; font-size: 12px; color: #6d7ba0; }
@@ -123,6 +105,7 @@
     }
     .progress-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
     .progress-head .meta { font-size: 12px; color: var(--muted); }
+    .progress-detail { margin-bottom: 12px; font-size: 12px; color: var(--muted); }
     .bar {
       height: 8px; border-radius: 999px; overflow: hidden;
       background: rgba(255, 255, 255, .09); margin-top: 8px;
@@ -204,13 +187,6 @@
         <div class="hint">默认上传到个人云根目录；如需指定文件夹，可填写该文件夹的 fileId。</div>
       </div>
 
-      <div class="panel" id="resultPanel">
-        <div class="status-line">
-          <span id="resultBadge" class="pill">提交中</span>
-          <span id="resultText"></span>
-        </div>
-        <pre id="resultDetail"></pre>
-      </div>
     </div>
 
     <div class="progress-panel" id="progressPanel">
@@ -218,6 +194,7 @@
         <h2 id="progressTitle">实时进度</h2>
         <span class="meta" id="progressMeta">等待数据...</span>
       </div>
+      <div class="progress-detail">详情: <a id="actionsLink" href="https://github.com/hbqjren/cmcc-offline-download/actions/workflows/offline-download.yml" target="_blank" rel="noopener noreferrer">当前GitHub Actions 网站</a></div>
       <div class="overall" id="overallText">准备中</div>
       <div class="bar" id="overallBar"><i></i></div>
 
@@ -252,14 +229,6 @@
       const el = $(id);
       el.textContent = text;
       el.className = "hint" + (kind ? " " + kind : "");
-    }
-
-    function showResult(badge, text, detail = "", kind = "") {
-      $("resultPanel").classList.add("show");
-      $("resultBadge").textContent = badge;
-      $("resultBadge").className = "pill" + (kind ? " " + kind : "");
-      $("resultText").textContent = text;
-      $("resultDetail").textContent = detail;
     }
 
     // 固定按北京时间（UTC+8）展示，不依赖访问者所在时区
@@ -306,8 +275,7 @@
         if (!res.ok || !data.ok) throw new Error(data.error || "更新失败");
         localStorage.setItem(AUTH_KEY, data.auth);
         $("auth").value = data.auth;
-        setHint("authHint", data.message, "ok");
-        showResult("已更新", "移动云盘 Authorization 已更新", "账号：" + data.account_masked, "success");
+        setHint("authHint", data.message + "（账号 " + data.account_masked + "）", "ok");
       } catch (err) {
         setHint("authHint", "更新失败：" + err.message, "err");
       } finally {
@@ -429,20 +397,10 @@
         const data = await res.json();
         if (!data.ok || !data.runs || !data.runs.length) return;
         const run = data.runs[0];
-        const statusMap = {
-          queued: "排队中", in_progress: "执行中", completed: "已完成",
-          waiting: "等待审批", requested: "请求中", pending: "等待中", action_required: "需要操作"
-        };
-        const text = statusMap[run.status] || run.status;
-        const conclusion = run.conclusion || "";
-        const kind = conclusion === "success" ? "success" : conclusion ? "failure" : "";
-        const detail = [
-          "任务 ID: " + run.id,
-          "状态: " + text + (conclusion ? " / " + conclusion : ""),
-          "创建时间: " + (run.created_at_bj || formatBeijingTime(run.created_at)) + "（北京时间）",
-          "详情: " + run.html_url
-        ].join("\n");
-        showResult(text + (kind ? " · " + conclusion : ""), "GitHub Actions 任务状态", detail, kind);
+        if (run.html_url) {
+          $("actionsLink").href = run.html_url;
+          $("actionsLink").textContent = "当前GitHub Actions 网站";
+        }
         if (run.status === "completed") {
           if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
           if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
@@ -474,7 +432,12 @@
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || "提交失败");
         setHint("urlHint", "已提交 " + data.count + " 个下载任务，后台正在下载并同步到云盘。", "ok");
-        showResult("已提交", data.message, "任务 ID: " + (data.run_id || "查询中") + "\n可在下方查看实时状态", "success");
+        $("progressPanel").classList.add("show");
+        $("progressTitle").textContent = "任务已提交";
+        $("progressMeta").textContent = "任务 ID: " + (data.run_id || "查询中");
+        if (data.run_id) {
+          $("actionsLink").href = "https://github.com/hbqjren/cmcc-offline-download/actions/runs/" + encodeURIComponent(data.run_id);
+        }
         if (pollTimer) clearInterval(pollTimer);
         if (progressTimer) clearInterval(progressTimer);
         pollStatus(data.run_id);
@@ -483,7 +446,6 @@
         progressTimer = setInterval(() => pollProgress(data.run_id), 2000);
       } catch (err) {
         setHint("urlHint", "提交失败：" + err.message, "err");
-        showResult("失败", err.message, "", "failure");
       } finally {
         btn.disabled = false;
         btn.textContent = "下载";
