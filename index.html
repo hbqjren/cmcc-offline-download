@@ -144,12 +144,12 @@
     <section class="block">
       <div class="card">
         <div class="field">
-          <label for="urls">下载链接（每行一个，支持多个下载）</label>
+          <label for="urls">下载链接（每行一个，单次最多 20 个；同名文件会自动编号，不会互相覆盖。）</label>
           <div class="row">
             <textarea id="urls" placeholder="https://example.com/file1.zip&#10;https://example.com/file2.mp4"></textarea>
             <button id="downloadBtn" class="btn-primary">下载</button>
           </div>
-          <div class="hint" id="urlHint">支持 HTTP/HTTPS 直链，单次最多 20 个；同名文件会自动编号，不会互相覆盖。</div>
+          <div class="hint" id="urlHint"></div>
         </div>
       </div>
 
