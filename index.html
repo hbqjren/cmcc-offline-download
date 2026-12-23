@@ -54,7 +54,7 @@
 <body>
 <div class="wrap">
   <h1>离线下载 → 移动云盘</h1>
-  <p class="sub">GitHub Pages 前端 · GitHub Actions 后端（aria2c + cloud139）· 一键执行</p>
+  <p class="sub">Cloudflare Pages 前端 · GitHub Actions 后端（aria2c + cloud139）· 一键执行</p>
 
   <div class="card">
     <form id="form">
@@ -66,7 +66,7 @@
 
       <div class="field">
         <label for="target">移动云盘目标目录</label>
-        <input id="target" value="/离线下载" placeholder="/离线下载">
+        <input id="target" value="/" placeholder="/">
       </div>
 
       <div class="field">
@@ -84,11 +84,10 @@
     <details>
       <summary>部署与安全说明</summary>
       <ol>
-        <li>在 Cloudflare Pages 项目 <code>cmcc-offline-download</code> 的 <b>Settings → Environment variables</b> 添加 <code>GITHUB_PAT</code>（仅授权本仓库 <code>Actions: Read and write</code> 的 fine-grained PAT），保存并重新部署，使 <code>functions/api/submit.js</code> 生效。</li>
-        <li>仓库 <b>Settings → Secrets and variables → Actions</b> 新建 <code>CLOUD139_AUTH</code>，值为移动云盘网页版 Cookie 的 <code>authorization</code>（不含 <code>Basic </code> 前缀）。</li>
-        <li><b>Settings → Pages</b> 选默认分支根目录；云盘 Authorization 过期后只需更新 Secret。</li>
+        <li>前端与 <code>/api/submit</code> 均部署在 Cloudflare Pages，PAT 保存在 Cloudflare 环境变量 <code>GITHUB_PAT</code> 中（仅授权本仓库 <code>Actions: Read and write</code> 的 fine-grained PAT），不出现在公开源码里，也不会被 GitHub 自动吊销。</li>
+        <li>GitHub 仓库 <b>Settings → Secrets and variables → Actions</b> 的 <code>CLOUD139_AUTH</code> 保存移动云盘 Authorization；过期后只需更新该 Secret。</li>
+        <li>前端只负责提交任务并匿名查询公开的运行状态。</li>
       </ol>
-      <p><b>说明：</b>PAT 保存在 Cloudflare 环境变量中，不出现在公开的 GitHub Pages 源码里，也不会被 GitHub 自动吊销；前端只负责提交任务并匿名查询公开的运行状态。</p>
     </details>
   </div>
 </div>
@@ -99,19 +98,13 @@
   const submitBtn = $('submit');
   const API = 'https://api.github.com';
   const WORKFLOW = 'offline-download.yml';
-  const SUBMIT_API = new URLSearchParams(location.search).get('api') ||
-    'https://cmcc-offline-download.pages.dev/api/submit';
+  const SUBMIT_API = new URLSearchParams(location.search).get('api') || '/api/submit';
 
-  // 自动推断仓库：owner.github.io/repo，也可用 ?repo=owner/repo 覆盖
-  let repo = new URLSearchParams(location.search).get('repo') || '';
-  if (!repo && location.hostname.endsWith('.github.io')) {
-    const owner = location.hostname.slice(0, -'.github.io'.length);
-    const name = location.pathname.split('/').filter(Boolean)[0];
-    if (name) repo = owner + '/' + name;
-  }
-  const savedTarget = localStorage.getItem('offline2cmcc_target');
+  // 默认目标仓库，可用 ?repo=owner/repo 覆盖
+  let repo = new URLSearchParams(location.search).get('repo') || 'hbqjren/cmcc-offline-download';
+  const savedTarget = localStorage.getItem('offline2cmcc_target_v2');
   if (savedTarget) $('target').value = savedTarget;
-  $('target').addEventListener('change', () => localStorage.setItem('offline2cmcc_target', $('target').value.trim()));
+  $('target').addEventListener('change', () => localStorage.setItem('offline2cmcc_target_v2', $('target').value.trim()));
 
   function show(msg, cls = '') {
     statusEl.innerHTML = msg;
@@ -156,7 +149,7 @@
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
     const urls = $('urls').value.trim();
-    const target = $('target').value.trim() || '/离线下载';
+    const target = $('target').value.trim() || '/';
     const filename = $('filename').value.trim();
     if (!urls) return;
     localStorage.setItem('offline2cmcc_target', target);
