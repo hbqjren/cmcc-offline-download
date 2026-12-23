@@ -1,432 +1,214 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>离线下载同步到中国移动云盘</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>离线下载 → 移动云盘</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --bg2: #131b33;
-      --card: rgba(255, 255, 255, 0.06);
-      --border: rgba(255, 255, 255, 0.12);
-      --text: #eef2ff;
-      --muted: #9aa7c7;
-      --brand: #4f8cff;
-      --brand2: #7c5cff;
-      --ok: #34d399;
-      --err: #fb7185;
+      --bg: #f6f7f9; --card: #ffffff; --text: #1f2329; --muted: #646a73;
+      --border: #e5e6eb; --primary: #2563eb; --primary-hover: #1d4ed8;
+      --ok: #16a34a; --err: #dc2626; --warn: #d97706;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111318; --card: #1c1f26; --text: #e8eaed; --muted: #9aa0a6;
+        --border: #2e323b; --primary: #3b82f6; --primary-hover: #60a5fa;
+        --ok: #4ade80; --err: #f87171; --warn: #fbbf24;
+      }
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      color: var(--text);
-      background:
-        radial-gradient(900px 500px at 15% -10%, rgba(79, 140, 255, 0.22), transparent 60%),
-        radial-gradient(700px 500px at 95% 5%, rgba(124, 92, 255, 0.18), transparent 60%),
-        linear-gradient(160deg, var(--bg), var(--bg2));
-      padding: 36px 18px 60px;
-    }
-    .wrap { max-width: 860px; margin: 0 auto; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 18px; padding: 24px;
-      backdrop-filter: blur(14px);
-      box-shadow: 0 20px 60px rgba(0, 0, 0, .28);
-    }
-    .field { margin-bottom: 22px; }
+    body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .wrap { max-width: 620px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+    .hint { color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; outline: none; }
+    input:focus, textarea:focus { border-color: var(--primary); }
+    textarea { resize: vertical; min-height: 96px; }
+    .field { margin-bottom: 16px; }
     .field:last-child { margin-bottom: 0; }
-    label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 10px; }
-    .row { display: flex; gap: 12px; align-items: stretch; }
-    textarea, input[type="text"], input[type="password"] {
-      flex: 1; width: 100%;
-      background: rgba(8, 12, 26, 0.62);
-      border: 1px solid var(--border);
-      border-radius: 12px; padding: 12px 14px;
-      color: var(--text); font-size: 14px; line-height: 1.6;
-      outline: none; transition: border-color .2s, box-shadow .2s;
-      font-family: inherit;
-    }
-    textarea { resize: vertical; min-height: 148px; }
-    textarea:focus, input:focus {
-      border-color: var(--brand); box-shadow: 0 0 0 3px rgba(79, 140, 255, .18);
-    }
-    textarea::placeholder, input::placeholder { color: #6d7ba0; }
-    button {
-      border: 0; border-radius: 12px; cursor: pointer;
-      font-size: 14px; font-weight: 600; padding: 0 22px;
-      transition: transform .12s, filter .2s, opacity .2s;
-      white-space: nowrap; color: #fff;
-    }
-    button:hover { filter: brightness(1.1); }
-    button:active { transform: scale(.98); }
+    .row { display: grid; grid-template-columns: 1fr 140px; gap: 12px; }
+    button { width: 100%; padding: 11px 16px; border: 0; border-radius: 8px;
+      background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:hover { background: var(--primary-hover); }
     button:disabled { opacity: .55; cursor: not-allowed; }
-    .btn-primary {
-      min-width: 104px;
-      background: linear-gradient(135deg, var(--brand), var(--brand2));
-      box-shadow: 0 8px 24px rgba(79, 140, 255, .3);
-    }
-    .btn-ghost {
-      background: rgba(255, 255, 255, .08);
-      border: 1px solid var(--border);
-      padding: 0 16px;
-    }
-    .hint { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
-    .hint.ok { color: var(--ok); }
-    .hint.err { color: var(--err); }
-    .block + .block { margin-top: 20px; }
-    .block-title { margin: 0 0 14px; font-size: 16px; font-weight: 700; }
-    a { color: #9fc0ff; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-
-    .progress-panel {
-      margin-top: 18px; padding: 20px; border-radius: 18px;
-      background: var(--card); border: 1px solid var(--border);
-      backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(0, 0, 0, .28);
-      display: none;
-    }
-    .progress-panel.show { display: block; }
-    .progress-head {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
-    }
-    .progress-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
-    .progress-head .meta { font-size: 12px; color: var(--muted); }
-    .progress-detail { margin-bottom: 12px; font-size: 12px; color: var(--muted); }
-    .bar {
-      height: 8px; border-radius: 999px; overflow: hidden;
-      background: rgba(255, 255, 255, .09); margin-top: 8px;
-    }
-    .bar > i {
-      display: block; height: 100%; width: 0%;
-      border-radius: 999px; transition: width .35s ease;
-      background: linear-gradient(90deg, var(--brand), var(--brand2));
-    }
-    .bar.upload > i { background: linear-gradient(90deg, #34d399, #10b981); }
-    .bar.done > i { background: linear-gradient(90deg, #34d399, #4f8cff); }
-    .section-title {
-      margin: 20px 0 10px; font-size: 13px; font-weight: 700;
-      color: #cbd5f5; display: flex; align-items: center; gap: 8px;
-    }
-    .section-title::before {
-      content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--brand);
-    }
-    .section-title.upload::before { background: var(--ok); }
-    .task-item {
-      padding: 12px 14px; border-radius: 12px; margin-bottom: 8px;
-      background: rgba(8, 12, 26, .5); border: 1px solid var(--border);
-    }
-    .task-row {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 10px; flex-wrap: wrap; font-size: 13px;
-    }
-    .task-name {
-      font-weight: 600; max-width: 60%; overflow: hidden;
-      text-overflow: ellipsis; white-space: nowrap;
-    }
-    .task-metrics { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .task-state { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(79,140,255,.18); color: #bcd4ff; }
-    .task-state.ok { background: rgba(52,211,153,.18); color: var(--ok); }
-    .task-state.err { background: rgba(251,113,133,.18); color: var(--err); }
-    .task-error { margin-top: 6px; font-size: 12px; color: var(--err); word-break: break-all; }
-    .overall { margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    @media (max-width: 640px) {
-      .row { flex-direction: column; }
-      .btn-primary { min-height: 46px; }
-    }
+    #status { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 8px;
+      border: 1px solid var(--border); font-size: 14px; word-break: break-all; }
+    #status.show { display: block; }
+    #status.error { border-color: var(--err); color: var(--err); }
+    #status.ok { border-color: var(--ok); color: var(--ok); }
+    a { color: var(--primary); }
+    details { color: var(--muted); font-size: 13px; }
+    summary { cursor: pointer; color: var(--text); font-weight: 600; }
+    code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+      padding: 1px 5px; font-size: 12px; }
+    ol { padding-left: 20px; }
+    li { margin: 8px 0; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <section class="block">
-      <div class="card">
-        <div class="field">
-          <label for="urls">下载链接（每行一个，单次最多 20 个；同名文件会自动编号，不会互相覆盖。）</label>
-          <div class="row">
-            <textarea id="urls" placeholder="https://example.com/file1.zip&#10;https://example.com/file2.mp4"></textarea>
-            <button id="downloadBtn" class="btn-primary">下载</button>
-          </div>
-          <div class="hint" id="urlHint"></div>
+<div class="wrap">
+  <h1>离线下载 → 移动云盘</h1>
+  <p class="sub">前端 GitHub Pages · 后端 GitHub Actions（aria2c + cloud139）</p>
+
+  <div class="card">
+    <form id="form">
+      <div class="field">
+        <label for="urls">下载链接</label>
+        <textarea id="urls" placeholder="https://example.com/file.zip&#10;magnet:?xt=urn:btih:..." required></textarea>
+        <div class="hint">每行一个，支持 http / https / ftp / magnet / 种子链接</div>
+      </div>
+
+      <div class="field">
+        <label for="target">移动云盘目标目录</label>
+        <input id="target" value="/离线下载" placeholder="/离线下载">
+      </div>
+
+      <div class="field row">
+        <div>
+          <label for="repo">GitHub 仓库</label>
+          <input id="repo" placeholder="owner/repo" required>
+        </div>
+        <div>
+          <label for="branch">分支</label>
+          <input id="branch" value="main" required>
         </div>
       </div>
 
-      <div class="progress-panel" id="progressPanel">
-        <div class="progress-head">
-          <h2 id="progressTitle">实时进度</h2>
-          <span class="meta" id="progressMeta">等待数据...</span>
-        </div>
-        <div class="progress-detail">详情: <a id="actionsLink" href="https://github.com/hbqjren/cmcc-offline-download/actions/workflows/offline-download.yml" target="_blank" rel="noopener noreferrer">当前任务GitHub Actions</a></div>
-        <div class="overall" id="overallText">准备中</div>
-        <div class="bar" id="overallBar"><i></i></div>
-
-        <div class="section-title" id="downloadSection">aria2c 下载进度</div>
-        <div id="downloadList"></div>
-
-        <div class="section-title upload" id="uploadSection">云盘分片上传进度</div>
-        <div id="uploadList"></div>
+      <div class="field">
+        <label for="pat">GitHub PAT</label>
+        <input id="pat" type="password" placeholder="github_pat_..." required>
+        <div class="hint">仅用于触发 Actions，需该仓库「Actions: Read and write」权限；只保存在当前浏览器</div>
       </div>
-    </section>
 
-    <section class="block">
-      <div class="card">
-        <h2 class="block-title">移动云盘 Authorization 更新</h2>
-        <div class="field">
-          <div class="row">
-            <input id="auth" type="password" autocomplete="off" spellcheck="false"
-                   placeholder="粘贴新的 Authorization（Base64，不含 Basic 前缀）" />
-            <button id="updateAuthBtn" class="btn-ghost">更新授权</button>
-            <button id="toggleAuthBtn" class="btn-ghost">显示</button>
-          </div>
-          <div class="hint" id="authHint">留空则使用当前生效授权；更新后保存在本浏览器并自动用于后续下载任务。</div>
-        </div>
-      </div>
-    </section>
+      <button id="submit" type="submit">开始下载并上传</button>
+      <div id="status"></div>
+    </form>
   </div>
 
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const AUTH_KEY = "cmcc_offline_auth";
+  <div class="card">
+    <details>
+      <summary>首次部署说明</summary>
+      <ol>
+        <li>把 <code>index.html</code> 和 <code>.github/workflows/offline-download.yml</code> 推到仓库默认分支。</li>
+        <li>仓库 <b>Settings → Secrets and variables → Actions → New repository secret</b>，新建 <code>CLOUD139_AUTH</code>，值为移动云盘网页版 Cookie 里的 <code>authorization</code>（不含 <code>Basic </code> 前缀）。</li>
+        <li><b>Settings → Pages → Build and deployment</b>，Source 选 <code>Deploy from a branch</code>，分支选默认分支、目录 <code>/ (root)</code>。</li>
+        <li>创建 fine-grained PAT，只勾选该仓库，权限 <code>Actions: Read and write</code>，填到上方输入框。</li>
+        <li>云盘 Authorization 过期后，更新 Secret 即可；Actions 每次运行会自动刷新凭据。</li>
+      </ol>
+      <p><b>安全提示：</b>不要把 PAT 或云盘 Authorization 写进前端代码或公开仓库，GitHub Pages 的内容是公开的。PAT 建议只授权这一个仓库，并定期轮换。</p>
+    </details>
+  </div>
+</div>
 
-    function maskAuth(auth) {
-      try {
-        const bin = atob(auth.trim().replace(/^Basic\s+/i, ""));
-        const decoded = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
-        const parts = decoded.split(":");
-        if (parts.length >= 3 && parts[1]) {
-          const phone = parts[1];
-          return phone.length >= 7 ? phone.slice(0, 3) + "****" + phone.slice(-4) : "****";
-        }
-      } catch (_) {}
-      return "未知账号";
-    }
+<script>
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status');
+  const submitBtn = $('submit');
+  const API = 'https://api.github.com';
+  const WORKFLOW = 'offline-download.yml';
 
-    function setHint(id, text, kind = "") {
-      const el = $(id);
-      el.textContent = text;
-      el.className = "hint" + (kind ? " " + kind : "");
-    }
+  // 读取本地保存的设置
+  ['target', 'repo', 'branch', 'pat'].forEach(k => {
+    const v = localStorage.getItem('offline2cmcc_' + k);
+    if (v) $(k).value = v;
+  });
+  ['target', 'repo', 'branch', 'pat'].forEach(k => {
+    $(k).addEventListener('change', () => localStorage.setItem('offline2cmcc_' + k, $(k).value.trim()));
+  });
 
-    // 固定按北京时间（UTC+8）展示，不依赖访问者所在时区
-    function formatBeijingTime(value) {
-      if (!value) return "-";
-      const d = new Date(value);
-      if (Number.isNaN(d.getTime())) return String(value);
-      const bj = new Date(d.getTime() + 8 * 60 * 60 * 1000);
-      const p = (n) => String(n).padStart(2, "0");
-      return bj.getUTCFullYear() + "-" + p(bj.getUTCMonth() + 1) + "-" + p(bj.getUTCDate()) +
-        " " + p(bj.getUTCHours()) + ":" + p(bj.getUTCMinutes()) + ":" + p(bj.getUTCSeconds());
-    }
+  // 在 owner.github.io/repo 下自动推断仓库名
+  if (location.hostname.endsWith('.github.io') && !$('repo').value) {
+    const owner = location.hostname.slice(0, -'.github.io'.length);
+    const repo = location.pathname.split('/').filter(Boolean)[0];
+    if (repo) $('repo').value = owner + '/' + repo;
+  }
 
-    // 初始化本地已保存的授权
-    const savedAuth = localStorage.getItem(AUTH_KEY) || "";
-    if (savedAuth) {
-      $("auth").value = savedAuth;
-      setHint("authHint", "当前生效授权账号：" + maskAuth(savedAuth) + "（已保存在本浏览器）", "ok");
-    }
+  function show(msg, cls = '') {
+    statusEl.textContent = msg;
+    statusEl.className = 'show ' + cls;
+  }
 
-    $("toggleAuthBtn").addEventListener("click", () => {
-      const input = $("auth");
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      $("toggleAuthBtn").textContent = show ? "隐藏" : "显示";
-    });
-
-    $("updateAuthBtn").addEventListener("click", async () => {
-      const auth = $("auth").value.trim();
-      if (!auth) {
-        setHint("authHint", "请先粘贴新的 Authorization", "err");
-        return;
-      }
-      const btn = $("updateAuthBtn");
-      btn.disabled = true;
-      btn.textContent = "校验中...";
-      try {
-        const res = await fetch("/api/update-auth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ auth }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || "更新失败");
-        localStorage.setItem(AUTH_KEY, data.auth);
-        $("auth").value = data.auth;
-        setHint("authHint", data.message + "（账号 " + data.account_masked + "）", "ok");
-      } catch (err) {
-        setHint("authHint", "更新失败：" + err.message, "err");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "更新授权";
+  async function api(path, pat, options = {}) {
+    const res = await fetch(API + path, {
+      ...options,
+      headers: {
+        'Authorization': 'Bearer ' + pat,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(options.headers || {})
       }
     });
-
-    function esc(s) {
-      return String(s ?? "").replace(/[&<>"']/g, c => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[c]));
+    if (!res.ok) {
+      let msg = res.status + ' ' + res.statusText;
+      try { msg = (await res.json()).message || msg; } catch (e) {}
+      throw new Error(msg);
     }
+    return res.status === 204 ? null : res.json();
+  }
 
-    function fmtBytes(n) {
-      n = Number(n) || 0;
-      if (n < 1024) return Math.round(n) + " B";
-      const units = ["KB", "MB", "GB", "TB"];
-      let i = -1;
-      do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
-      return n.toFixed(n >= 100 ? 0 : 1) + " " + units[i];
-    }
-
-    function fmtSpeed(n) {
-      return Number(n) > 0 ? fmtBytes(n) + "/s" : "-";
-    }
-
-    function fmtEta(sec) {
-      sec = Math.round(Number(sec) || 0);
-      if (sec <= 0) return "--";
-      if (sec < 60) return sec + "s";
-      if (sec < 3600) return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
-      return Math.floor(sec / 3600) + "h " + Math.floor((sec % 3600) / 60) + "m";
-    }
-
-    const DL_STATE = { waiting: "排队中", active: "下载中", complete: "已下载", error: "下载失败" };
-    const UL_STATE = {
-      pending: "等待中", uploading: "上传中", uploaded: "已上传",
-      exists: "已存在", rapid_upload: "秒传", failed: "上传失败"
-    };
-
-    function renderTaskList(el, items, kind) {
-      if (!items || !items.length) {
-        el.innerHTML = '<div class="hint">暂无任务</div>';
-        return;
-      }
-      el.innerHTML = items.map(item => {
-        let pct, state, cls, metrics;
-        if (kind === "download") {
-          pct = item.total > 0 ? Math.min(100, item.completed / item.total * 100)
-            : (item.status === "complete" ? 100 : 0);
-          state = DL_STATE[item.status] || item.status;
-          cls = item.status === "complete" ? "ok" : item.status === "error" ? "err" : "";
-          metrics = `${pct.toFixed(1)}% · ${fmtBytes(item.completed)} / ${item.total > 0 ? fmtBytes(item.total) : "未知"}` +
-            ` · ${fmtSpeed(item.speed)} · ${item.connections || 0} 连接 · ETA ${fmtEta(item.eta)}`;
+  async function poll(repo, pat, since) {
+    for (let i = 0; i < 720; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      try {
+        const data = await api(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?per_page=5`, pat);
+        const run = (data.workflow_runs || []).find(r => new Date(r.created_at) >= since);
+        if (!run) continue;
+        const link = `<a href="${run.html_url}" target="_blank" rel="noopener">查看 Actions 日志</a>`;
+        if (run.status !== 'completed') {
+          statusEl.innerHTML = '⏳ 任务运行中（' + (run.status === 'queued' ? '排队中' : '下载/上传中') + '）· ' + link;
+          statusEl.className = 'show';
         } else {
-          pct = item.total_parts > 0 ? Math.min(100, item.uploaded_parts / item.total_parts * 100)
-            : (["uploaded", "exists", "rapid_upload"].includes(item.status) ? 100 : 0);
-          state = UL_STATE[item.status] || item.status;
-          cls = ["uploaded", "exists", "rapid_upload"].includes(item.status) ? "ok"
-            : item.status === "failed" ? "err" : "";
-          metrics = `${item.uploaded_parts || 0}/${item.total_parts || 0} 片 · ${pct.toFixed(1)}%` +
-            ` · ${fmtBytes(item.uploaded_bytes)} / ${fmtBytes(item.size)}` +
-            ` · ${fmtSpeed(item.speed)} · ETA ${fmtEta(item.eta)}`;
+          if (run.conclusion === 'success') {
+            statusEl.innerHTML = '✅ 已完成，文件已上传到移动云盘 · ' + link;
+            statusEl.className = 'show ok';
+          } else {
+            statusEl.innerHTML = '❌ 任务失败（' + run.conclusion + '）· ' + link;
+            statusEl.className = 'show error';
+          }
+          return;
         }
-        const barCls = "bar" + (kind === "upload" ? " upload" : "");
-        return `<div class="task-item">` +
-          `<div class="task-row"><span class="task-name" title="${esc(item.name)}">${esc(item.name)}</span>` +
-          `<span class="task-state ${cls}">${esc(state)}</span></div>` +
-          `<div class="${barCls}"><i style="width:${pct.toFixed(1)}%"></i></div>` +
-          `<div class="task-metrics" style="margin-top:6px">${metrics}</div>` +
-          (item.error ? `<div class="task-error">${esc(item.error)}</div>` : "") +
-          `</div>`;
-      }).join("");
-    }
-
-    function renderProgress(p) {
-      if (!p) return;
-      if (p.updated_at && Date.now() - new Date(p.updated_at).getTime() > 86400 * 1000) return;
-      $("progressPanel").classList.add("show");
-      const phaseMap = { download: "aria2c 下载中", upload: "分片上传中", done: "全部完成", error: "存在失败" };
-      $("progressTitle").textContent = phaseMap[p.phase] || p.stage_text || "实时进度";
-      $("progressMeta").textContent = "更新于 " + formatBeijingTime(p.updated_at) + "（北京时间）";
-      const t = p.totals || {};
-      const uploading = p.phase === "upload" || p.phase === "done" || p.phase === "error";
-      const pct = uploading
-        ? (t.upload_total > 0 ? Math.min(100, t.upload_bytes / t.upload_total * 100) : 0)
-        : (t.download_total > 0 ? Math.min(100, t.download_bytes / t.download_total * 100) : 0);
-      const text = uploading
-        ? `上传 ${fmtBytes(t.upload_bytes)} / ${fmtBytes(t.upload_total)} · ${fmtSpeed(t.upload_speed)}` +
-          (t.download_total ? ` ｜ 下载已完成 ${fmtBytes(t.download_total)}` : "")
-        : `aria2c 下载 ${fmtBytes(t.download_bytes)} / ${t.download_total ? fmtBytes(t.download_total) : "未知"}` +
-          ` · ${fmtSpeed(t.download_speed)}`;
-      $("overallText").textContent = (p.stage_text ? p.stage_text + " · " : "") + text;
-      $("overallBar").className = "bar" + (["done", "error"].includes(p.phase) ? " done" : uploading ? " upload" : "");
-      $("overallBar").firstElementChild.style.width = pct.toFixed(1) + "%";
-      renderTaskList($("downloadList"), p.downloads, "download");
-      renderTaskList($("uploadList"), p.uploads, "upload");
-    }
-
-    let pollTimer = null;
-    let progressTimer = null;
-    async function pollProgress(runId) {
-      try {
-        const res = await fetch("/api/progress" + (runId ? "?run_id=" + encodeURIComponent(runId) : ""));
-        const data = await res.json();
-        if (!data.ok || !data.progress) return;
-        renderProgress(data.progress);
-        if (["done", "error"].includes(data.progress.phase) && progressTimer) {
-          clearInterval(progressTimer);
-          progressTimer = null;
-        }
-      } catch (_) {}
-    }
-
-    async function pollStatus(runId) {
-      try {
-        const res = await fetch("/api/status" + (runId ? "?run_id=" + encodeURIComponent(runId) : ""));
-        const data = await res.json();
-        if (!data.ok || !data.runs || !data.runs.length) return;
-        const run = data.runs[0];
-        if (run.html_url) {
-          $("actionsLink").href = run.html_url;
-          $("actionsLink").textContent = "当前任务GitHub Actions";
-        }
-        if (run.status === "completed") {
-          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-          if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-        }
-      } catch (_) {}
-    }
-
-    $("downloadBtn").addEventListener("click", async () => {
-      const lines = $("urls").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-      if (!lines.length) {
-        setHint("urlHint", "请至少填写一个下载链接", "err");
-        return;
+      } catch (e) {
+        if (i % 12 === 0) show('查询状态中…（' + e.message + '）');
       }
-      setHint("urlHint", "共 " + lines.length + " 个链接，正在提交任务...");
-      const btn = $("downloadBtn");
-      btn.disabled = true;
-      btn.textContent = "提交中";
-      try {
-        const auth = $("auth").value.trim() || localStorage.getItem(AUTH_KEY) || "";
-        const res = await fetch("/api/submit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ urls: lines, auth }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || "提交失败");
-        setHint("urlHint", "已提交 " + data.count + " 个下载任务，后台正在下载并同步到云盘。", "ok");
-        $("progressPanel").classList.add("show");
-        $("progressTitle").textContent = "任务已提交";
-        $("progressMeta").textContent = "任务 ID: " + (data.run_id || "查询中");
-        if (data.run_id) {
-          $("actionsLink").href = "https://github.com/hbqjren/cmcc-offline-download/actions/runs/" + encodeURIComponent(data.run_id);
-        }
-        if (pollTimer) clearInterval(pollTimer);
-        if (progressTimer) clearInterval(progressTimer);
-        pollStatus(data.run_id);
-        pollProgress(data.run_id);
-        pollTimer = setInterval(() => pollStatus(data.run_id), 6000);
-        progressTimer = setInterval(() => pollProgress(data.run_id), 2000);
-      } catch (err) {
-        setHint("urlHint", "提交失败：" + err.message, "err");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "下载";
-      }
-    });
+    }
+    show('查询超时，请到 Actions 页面查看结果');
+  }
 
-    // 页面加载时恢复展示最近一次任务的实时进度
-    pollProgress(null);
-  </script>
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const urls = $('urls').value.trim();
+    const target = $('target').value.trim() || '/离线下载';
+    const repo = $('repo').value.trim();
+    const branch = $('branch').value.trim() || 'main';
+    const pat = $('pat').value.trim();
+    if (!urls || !repo || !pat) return;
+
+    submitBtn.disabled = true;
+    show('正在提交任务…');
+    try {
+      const since = new Date(Date.now() - 5000);
+      await api(`/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, pat, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: branch, inputs: { urls, target_dir: target } })
+      });
+      statusEl.innerHTML = '🚀 任务已提交，等待 GitHub Actions 运行… · ' +
+        `<a href="https://github.com/${repo}/actions/workflows/${WORKFLOW}" target="_blank" rel="noopener">打开 Actions</a>`;
+      statusEl.className = 'show';
+      poll(repo, pat, since);
+    } catch (err) {
+      show('提交失败：' + err.message, 'error');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+</script>
 </body>
 </html>
