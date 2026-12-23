@@ -21,16 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: 检出仓库
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
-      - name: 使用仓库内的本地工具
+      - name: 检出仓库内的本地工具
         run: |
-          chmod +x ./bin/aria2c ./bin/cloud139
-          ./bin/aria2c --version | head -n 1
-          ./bin/cloud139 --version
+          git clone --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" ./repo
+          chmod +x ./repo/bin/aria2c ./repo/bin/cloud139
+          ./repo/bin/aria2c --version | head -n 1
+          ./repo/bin/cloud139 --version
 
       - name: 登录移动云盘
         env:
@@ -40,7 +36,7 @@ jobs:
             echo "::error::缺少 Secrets.CLOUD139_AUTH，请在仓库 Settings -> Secrets and variables -> Actions 中添加"
             exit 1
           fi
-          ./bin/cloud139 login -t "$CLOUD139_AUTH" -c "$RUNNER_TEMP/cloud139rc.toml"
+          ./repo/bin/cloud139 login -t "$CLOUD139_AUTH" -c "$RUNNER_TEMP/cloud139rc.toml"
 
       - name: aria2c 离线下载
         env:
@@ -52,7 +48,7 @@ jobs:
             echo "::error::没有有效的下载链接"
             exit 1
           fi
-          ./bin/aria2c -i "$RUNNER_TEMP/urls.txt" \
+          ./repo/bin/aria2c -i "$RUNNER_TEMP/urls.txt" \
             --dir=./dl \
             --continue=true \
             --max-tries=3 \
@@ -70,6 +66,6 @@ jobs:
           TARGET_DIR: ${{ inputs.target_dir || '/离线下载' }}
         run: |
           CFG="$RUNNER_TEMP/cloud139rc.toml"
-          ./bin/cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
+          ./repo/bin/cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
           # ./dl/ 末尾的 / 表示只上传目录内容，不在云端多套一层 dl 目录
-          ./bin/cloud139 upload -f ./dl/ "$TARGET_DIR" -c "$CFG"
+          ./repo/bin/cloud139 upload -f ./dl/ "$TARGET_DIR" -c "$CFG"
