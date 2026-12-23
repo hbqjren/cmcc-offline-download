@@ -84,27 +84,23 @@
     <details>
       <summary>部署与安全说明</summary>
       <ol>
-        <li>创建一支 <b>fine-grained PAT</b>：只选中本仓库，权限只给 <code>Actions: Read and write</code>，不要勾选其他权限。</li>
-        <li>把该 PAT 填入 <code>index.html</code> 顶部的 <code>GH_TOKEN</code> 常量后提交，Pages 会自动更新。</li>
+        <li>在 Cloudflare Pages 项目 <code>cmcc-offline-download</code> 的 <b>Settings → Environment variables</b> 添加 <code>GITHUB_PAT</code>（仅授权本仓库 <code>Actions: Read and write</code> 的 fine-grained PAT），保存并重新部署，使 <code>functions/api/submit.js</code> 生效。</li>
         <li>仓库 <b>Settings → Secrets and variables → Actions</b> 新建 <code>CLOUD139_AUTH</code>，值为移动云盘网页版 Cookie 的 <code>authorization</code>（不含 <code>Basic </code> 前缀）。</li>
         <li><b>Settings → Pages</b> 选默认分支根目录；云盘 Authorization 过期后只需更新 Secret。</li>
       </ol>
-      <p><b>风险提示：</b>Pages 页面公开，<code>GH_TOKEN</code> 对任何访问者可见，任何人都能触发你的 Actions。务必使用仅授权本仓库、仅 Actions 写权限的专用 PAT，不要用管理员 PAT，并定期轮换。</p>
+      <p><b>说明：</b>PAT 保存在 Cloudflare 环境变量中，不出现在公开的 GitHub Pages 源码里，也不会被 GitHub 自动吊销；前端只负责提交任务并匿名查询公开的运行状态。</p>
     </details>
   </div>
 </div>
 
 <script>
-  // 仅放「只授权本仓库 + Actions: Read and write」的 fine-grained PAT，切勿放管理员 PAT
-  const GH_TOKEN = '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';
-
   const $ = id => document.getElementById(id);
   const statusEl = $('status');
   const submitBtn = $('submit');
   const API = 'https://api.github.com';
   const WORKFLOW = 'offline-download.yml';
-  const BRANCH = 'main';
-  const token = GH_TOKEN || new URLSearchParams(location.search).get('token') || '';
+  const SUBMIT_API = new URLSearchParams(location.search).get('api') ||
+    'https://cmcc-offline-download.pages.dev/api/submit';
 
   // 自动推断仓库：owner.github.io/repo，也可用 ?repo=owner/repo 覆盖
   let repo = new URLSearchParams(location.search).get('repo') || '';
@@ -122,27 +118,20 @@
     statusEl.className = 'show ' + cls;
   }
 
-  async function api(path, options = {}) {
+  async function api(path) {
     const res = await fetch(API + path, {
-      ...options,
       headers: {
-        'Authorization': 'Bearer ' + token,
         'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        ...(options.headers || {})
+        'X-GitHub-Api-Version': '2022-11-28'
       }
     });
-    if (!res.ok) {
-      let msg = res.status + ' ' + res.statusText;
-      try { msg = (await res.json()).message || msg; } catch (e) {}
-      throw new Error(msg);
-    }
-    return res.status === 204 ? null : res.json();
+    if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+    return res.json();
   }
 
   async function poll(since) {
-    for (let i = 0; i < 450; i++) {
-      await new Promise(r => setTimeout(r, 8000));
+    for (let i = 0; i < 80; i++) {
+      await new Promise(r => setTimeout(r, 15000));
       try {
         const data = await api(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?per_page=5`);
         const run = (data.workflow_runs || []).find(r => new Date(r.created_at) >= since);
@@ -170,20 +159,20 @@
     const target = $('target').value.trim() || '/离线下载';
     const filename = $('filename').value.trim();
     if (!urls) return;
-    if (!token) {
-      show('尚未配置 GH_TOKEN：请在 index.html 顶部填入仅授权本仓库 Actions 写权限的专用 PAT', 'error');
-      return;
-    }
     localStorage.setItem('offline2cmcc_target', target);
     submitBtn.disabled = true;
     show('正在提交任务…');
     try {
       const since = new Date(Date.now() - 5000);
-      await api(`/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, {
+      const res = await fetch(SUBMIT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref: BRANCH, inputs: { urls, target_dir: target, filename } })
+        body: JSON.stringify({ urls, target_dir: target, filename })
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || (res.status + ' ' + res.statusText));
+      }
       show('🚀 任务已提交，等待 GitHub Actions 运行… · ' +
         `<a href="https://github.com/${repo}/actions/workflows/${WORKFLOW}" target="_blank" rel="noopener">打开 Actions</a>`);
       poll(since);
