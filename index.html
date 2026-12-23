@@ -21,8 +21,6 @@
     body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
       font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
     .wrap { max-width: 620px; margin: 0 auto; }
-    h1 { font-size: 22px; margin: 0 0 4px; }
-    .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
       padding: 20px; margin-bottom: 16px; }
     label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
@@ -53,9 +51,6 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>离线下载 → 移动云盘</h1>
-  <p class="sub">Cloudflare Pages 前端 · GitHub Actions 后端（aria2c + cloud139）· 一键执行</p>
-
   <div class="card">
     <form id="form">
       <div class="field">
@@ -152,7 +147,7 @@
     const target = $('target').value.trim() || '/';
     const filename = $('filename').value.trim();
     if (!urls) return;
-    localStorage.setItem('offline2cmcc_target', target);
+    localStorage.setItem('offline2cmcc_target_v2', target);
     submitBtn.disabled = true;
     show('正在提交任务…');
     try {
