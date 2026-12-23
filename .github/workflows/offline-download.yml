@@ -10,7 +10,7 @@ on:
       target_dir:
         description: '移动云盘目标目录'
         required: false
-        default: '/离线下载'
+        default: '/'
         type: string
       filename:
         description: '自定义上传文件名（可选，留空保持原名，仅单文件生效）'
@@ -93,7 +93,7 @@ jobs:
 
       - name: 上传到移动云盘
         env:
-          TARGET_DIR: ${{ inputs.target_dir || '/离线下载' }}
+          TARGET_DIR: ${{ inputs.target_dir || '/' }}
         run: |
           CFG="./repo/bin/cloud139rc.toml"
           ./repo/bin/cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
