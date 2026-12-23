@@ -40,7 +40,7 @@ jobs:
             echo "::error::缺少 Secrets.CLOUD139_AUTH，请在仓库 Settings -> Secrets and variables -> Actions 中添加"
             exit 1
           fi
-          ./repo/bin/cloud139 login -t "$CLOUD139_AUTH" -c "$RUNNER_TEMP/cloud139rc.toml"
+          ./repo/bin/cloud139 login -t "$CLOUD139_AUTH" -c ./repo/bin/cloud139rc.toml
 
       - name: aria2c 离线下载
         env:
@@ -95,7 +95,7 @@ jobs:
         env:
           TARGET_DIR: ${{ inputs.target_dir || '/离线下载' }}
         run: |
-          CFG="$RUNNER_TEMP/cloud139rc.toml"
+          CFG="./repo/bin/cloud139rc.toml"
           ./repo/bin/cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
           # ./dl/ 末尾的 / 表示只上传目录内容，不在云端多套一层 dl 目录
           ./repo/bin/cloud139 upload -f ./dl/ "$TARGET_DIR" -c "$CFG"
