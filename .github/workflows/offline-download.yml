@@ -21,15 +21,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: 安装 aria2 和 cloud139
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 使用仓库内的本地工具
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq aria2
-          curl -fsSL https://github.com/Cnotech/cloud139/releases/download/v5.4.0/cloud139-linux-x86_64.tar.gz -o /tmp/cloud139.tar.gz
-          tar -xzf /tmp/cloud139.tar.gz -C /tmp
-          sudo install -m 755 /tmp/cloud139 /usr/local/bin/cloud139
-          aria2c --version | head -n 1
-          cloud139 --version
+          chmod +x ./bin/aria2c ./bin/cloud139
+          ./bin/aria2c --version | head -n 1
+          ./bin/cloud139 --version
 
       - name: 登录移动云盘
         env:
@@ -39,7 +38,7 @@ jobs:
             echo "::error::缺少 Secrets.CLOUD139_AUTH，请在仓库 Settings -> Secrets and variables -> Actions 中添加"
             exit 1
           fi
-          cloud139 login -t "$CLOUD139_AUTH" -c "$RUNNER_TEMP/cloud139rc.toml"
+          ./bin/cloud139 login -t "$CLOUD139_AUTH" -c "$RUNNER_TEMP/cloud139rc.toml"
 
       - name: aria2c 离线下载
         env:
@@ -51,7 +50,7 @@ jobs:
             echo "::error::没有有效的下载链接"
             exit 1
           fi
-          aria2c -i "$RUNNER_TEMP/urls.txt" \
+          ./bin/aria2c -i "$RUNNER_TEMP/urls.txt" \
             --dir=./dl \
             --continue=true \
             --max-tries=3 \
@@ -69,6 +68,6 @@ jobs:
           TARGET_DIR: ${{ inputs.target_dir || '/离线下载' }}
         run: |
           CFG="$RUNNER_TEMP/cloud139rc.toml"
-          cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
+          ./bin/cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
           # ./dl/ 末尾的 / 表示只上传目录内容，不在云端多套一层 dl 目录
-          cloud139 upload -f ./dl/ "$TARGET_DIR" -c "$CFG"
+          ./bin/cloud139 upload -f ./dl/ "$TARGET_DIR" -c "$CFG"
