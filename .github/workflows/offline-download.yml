@@ -12,6 +12,10 @@ on:
         required: false
         default: '/离线下载'
         type: string
+      filename:
+        description: '自定义上传文件名（可选，留空保持原名，仅单文件生效）'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -60,6 +64,32 @@ jobs:
             --summary-interval=10
           echo "下载完成："
           du -sh ./dl
+
+      - name: 重命名下载文件（可选）
+        env:
+          FILENAME: ${{ inputs.filename }}
+        run: |
+          if [ -z "$FILENAME" ]; then
+            echo "未指定文件名，保持原文件名"
+            exit 0
+          fi
+          SAFE="$(basename -- "$FILENAME")"
+          if [ "$SAFE" != "$FILENAME" ] || [ "$SAFE" = "." ] || [ "$SAFE" = ".." ]; then
+            echo "::error::文件名不能包含路径分隔符"
+            exit 1
+          fi
+          count="$(find ./dl -mindepth 1 -maxdepth 1 | wc -l)"
+          if [ "$count" -ne 1 ]; then
+            echo "::warning::下载结果有 $count 个条目，跳过重命名（仅单文件生效）"
+            exit 0
+          fi
+          src="$(find ./dl -mindepth 1 -maxdepth 1 -print -quit)"
+          if [ -d "$src" ]; then
+            echo "::warning::下载结果为目录，跳过重命名"
+            exit 0
+          fi
+          mv -- "$src" "./dl/$SAFE"
+          echo "已重命名为：$SAFE"
 
       - name: 上传到移动云盘
         env:
