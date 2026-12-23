@@ -41,12 +41,6 @@
     #status.error { border-color: var(--err); color: var(--err); }
     #status.ok { border-color: var(--ok); color: var(--ok); }
     a { color: var(--primary); }
-    details { color: var(--muted); font-size: 13px; }
-    summary { cursor: pointer; color: var(--text); font-weight: 600; }
-    code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
-      padding: 1px 5px; font-size: 12px; }
-    ol { padding-left: 20px; }
-    li { margin: 8px 0; }
   </style>
 </head>
 <body>
@@ -75,16 +69,6 @@
     </form>
   </div>
 
-  <div class="card">
-    <details>
-      <summary>部署与安全说明</summary>
-      <ol>
-        <li>前端与 <code>/api/submit</code> 均部署在 Cloudflare Pages，PAT 保存在 Cloudflare 环境变量 <code>GITHUB_PAT</code> 中（仅授权本仓库 <code>Actions: Read and write</code> 的 fine-grained PAT），不出现在公开源码里，也不会被 GitHub 自动吊销。</li>
-        <li>GitHub 仓库 <b>Settings → Secrets and variables → Actions</b> 的 <code>CLOUD139_AUTH</code> 保存移动云盘 Authorization；过期后只需更新该 Secret。</li>
-        <li>前端只负责提交任务并匿名查询公开的运行状态。</li>
-      </ol>
-    </details>
-  </div>
 </div>
 
 <script>
