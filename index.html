@@ -8,13 +8,13 @@
     :root {
       --bg: #f6f7f9; --card: #ffffff; --text: #1f2329; --muted: #646a73;
       --border: #e5e6eb; --primary: #2563eb; --primary-hover: #1d4ed8;
-      --ok: #16a34a; --err: #dc2626; --warn: #d97706;
+      --ok: #16a34a; --err: #dc2626;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #111318; --card: #1c1f26; --text: #e8eaed; --muted: #9aa0a6;
         --border: #2e323b; --primary: #3b82f6; --primary-hover: #60a5fa;
-        --ok: #4ade80; --err: #f87171; --warn: #fbbf24;
+        --ok: #4ade80; --err: #f87171;
       }
     }
     * { box-sizing: border-box; }
@@ -30,14 +30,16 @@
     input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border);
       border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; outline: none; }
     input:focus, textarea:focus { border-color: var(--primary); }
-    textarea { resize: vertical; min-height: 96px; }
+    textarea { resize: vertical; min-height: 100px; }
     .field { margin-bottom: 16px; }
     .field:last-child { margin-bottom: 0; }
-    .row { display: grid; grid-template-columns: 1fr 140px; gap: 12px; }
-    button { width: 100%; padding: 11px 16px; border: 0; border-radius: 8px;
+    button { padding: 11px 16px; border: 0; border-radius: 8px;
       background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     button:hover { background: var(--primary-hover); }
-    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.ghost { background: transparent; color: var(--primary); border: 1px solid var(--border); }
+    button.ghost:hover { background: var(--bg); }
+    .actions { display: flex; gap: 10px; }
+    .actions button:first-child { flex: 1; }
     #status { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 8px;
       border: 1px solid var(--border); font-size: 14px; word-break: break-all; }
     #status.show { display: block; }
@@ -55,7 +57,7 @@
 <body>
 <div class="wrap">
   <h1>离线下载 → 移动云盘</h1>
-  <p class="sub">前端 GitHub Pages · 后端 GitHub Actions（aria2c + cloud139）</p>
+  <p class="sub">GitHub Pages 前端 · GitHub Actions 后端（aria2c + cloud139）· 无需 PAT</p>
 
   <div class="card">
     <form id="form">
@@ -68,41 +70,28 @@
       <div class="field">
         <label for="target">移动云盘目标目录</label>
         <input id="target" value="/离线下载" placeholder="/离线下载">
+        <div class="hint">打开 GitHub 触发页时请一并填入到 target_dir</div>
       </div>
 
-      <div class="field row">
-        <div>
-          <label for="repo">GitHub 仓库</label>
-          <input id="repo" placeholder="owner/repo" required>
-        </div>
-        <div>
-          <label for="branch">分支</label>
-          <input id="branch" value="main" required>
-        </div>
+      <div class="actions">
+        <button type="submit">复制链接并打开 Actions</button>
+        <button type="button" class="ghost" id="check">查看状态</button>
       </div>
-
-      <div class="field">
-        <label for="pat">GitHub PAT</label>
-        <input id="pat" type="password" placeholder="github_pat_..." required>
-        <div class="hint">仅用于触发 Actions，需该仓库「Actions: Read and write」权限；只保存在当前浏览器</div>
-      </div>
-
-      <button id="submit" type="submit">开始下载并上传</button>
       <div id="status"></div>
     </form>
   </div>
 
   <div class="card">
     <details>
-      <summary>首次部署说明</summary>
+      <summary>使用方法与部署说明</summary>
       <ol>
-        <li>把 <code>index.html</code> 和 <code>.github/workflows/offline-download.yml</code> 推到仓库默认分支。</li>
-        <li>仓库 <b>Settings → Secrets and variables → Actions → New repository secret</b>，新建 <code>CLOUD139_AUTH</code>，值为移动云盘网页版 Cookie 里的 <code>authorization</code>（不含 <code>Basic </code> 前缀）。</li>
-        <li><b>Settings → Pages → Build and deployment</b>，Source 选 <code>Deploy from a branch</code>，分支选默认分支、目录 <code>/ (root)</code>。</li>
-        <li>创建 fine-grained PAT，只勾选该仓库，权限 <code>Actions: Read and write</code>，填到上方输入框。</li>
-        <li>云盘 Authorization 过期后，更新 Secret 即可；Actions 每次运行会自动刷新凭据。</li>
+        <li>在上方粘贴链接，点「复制链接并打开 Actions」，链接会自动复制到剪贴板。</li>
+        <li>在打开的 GitHub 页面点 <b>Run workflow</b> 下拉按钮，把链接粘贴到 <code>urls</code>，把目录填到 <code>target_dir</code>，再点绿色 <b>Run workflow</b> 按钮。</li>
+        <li>点「查看状态」可匿名查看最近一次运行的进度与日志（公开仓库无需登录）。</li>
+        <li>部署：把 <code>index.html</code> 和 <code>.github/workflows/offline-download.yml</code> 放到仓库默认分支；在 <b>Settings → Secrets and variables → Actions</b> 新建 <code>CLOUD139_AUTH</code>，值为移动云盘网页版 Cookie 的 <code>authorization</code>（不含 <code>Basic </code> 前缀）；<b>Settings → Pages</b> 选默认分支根目录。</li>
+        <li>云盘 Authorization 过期后，更新 Secret 即可。</li>
       </ol>
-      <p><b>安全提示：</b>不要把 PAT 或云盘 Authorization 写进前端代码或公开仓库，GitHub Pages 的内容是公开的。PAT 建议只授权这一个仓库，并定期轮换。</p>
+      <p><b>说明：</b>GitHub 不允许匿名通过 API 触发 Actions，因此最后需要在 GitHub 网页上点一次「Run workflow」。前端不含任何 Token，Pages 页面完全公开也无需担心凭证泄露。</p>
     </details>
   </div>
 </div>
@@ -110,103 +99,75 @@
 <script>
   const $ = id => document.getElementById(id);
   const statusEl = $('status');
-  const submitBtn = $('submit');
   const API = 'https://api.github.com';
   const WORKFLOW = 'offline-download.yml';
 
-  // 读取本地保存的设置
-  ['target', 'repo', 'branch', 'pat'].forEach(k => {
-    const v = localStorage.getItem('offline2cmcc_' + k);
-    if (v) $(k).value = v;
-  });
-  ['target', 'repo', 'branch', 'pat'].forEach(k => {
-    $(k).addEventListener('change', () => localStorage.setItem('offline2cmcc_' + k, $(k).value.trim()));
-  });
-
-  // 在 owner.github.io/repo 下自动推断仓库名
-  if (location.hostname.endsWith('.github.io') && !$('repo').value) {
+  // 自动推断仓库：owner.github.io/repo，也可用 ?repo=owner/repo 覆盖
+  let repo = new URLSearchParams(location.search).get('repo') || '';
+  if (!repo && location.hostname.endsWith('.github.io')) {
     const owner = location.hostname.slice(0, -'.github.io'.length);
-    const repo = location.pathname.split('/').filter(Boolean)[0];
-    if (repo) $('repo').value = owner + '/' + repo;
+    const name = location.pathname.split('/').filter(Boolean)[0];
+    if (name) repo = owner + '/' + name;
   }
+  const savedTarget = localStorage.getItem('offline2cmcc_target');
+  if (savedTarget) $('target').value = savedTarget;
+  $('target').addEventListener('change', () => localStorage.setItem('offline2cmcc_target', $('target').value.trim()));
 
   function show(msg, cls = '') {
-    statusEl.textContent = msg;
+    statusEl.innerHTML = msg;
     statusEl.className = 'show ' + cls;
   }
 
-  async function api(path, pat, options = {}) {
-    const res = await fetch(API + path, {
-      ...options,
-      headers: {
-        'Authorization': 'Bearer ' + pat,
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        ...(options.headers || {})
-      }
-    });
-    if (!res.ok) {
-      let msg = res.status + ' ' + res.statusText;
-      try { msg = (await res.json()).message || msg; } catch (e) {}
-      throw new Error(msg);
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
     }
-    return res.status === 204 ? null : res.json();
-  }
-
-  async function poll(repo, pat, since) {
-    for (let i = 0; i < 720; i++) {
-      await new Promise(r => setTimeout(r, 5000));
-      try {
-        const data = await api(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?per_page=5`, pat);
-        const run = (data.workflow_runs || []).find(r => new Date(r.created_at) >= since);
-        if (!run) continue;
-        const link = `<a href="${run.html_url}" target="_blank" rel="noopener">查看 Actions 日志</a>`;
-        if (run.status !== 'completed') {
-          statusEl.innerHTML = '⏳ 任务运行中（' + (run.status === 'queued' ? '排队中' : '下载/上传中') + '）· ' + link;
-          statusEl.className = 'show';
-        } else {
-          if (run.conclusion === 'success') {
-            statusEl.innerHTML = '✅ 已完成，文件已上传到移动云盘 · ' + link;
-            statusEl.className = 'show ok';
-          } else {
-            statusEl.innerHTML = '❌ 任务失败（' + run.conclusion + '）· ' + link;
-            statusEl.className = 'show error';
-          }
-          return;
-        }
-      } catch (e) {
-        if (i % 12 === 0) show('查询状态中…（' + e.message + '）');
-      }
-    }
-    show('查询超时，请到 Actions 页面查看结果');
   }
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
     const urls = $('urls').value.trim();
+    if (!urls) return;
     const target = $('target').value.trim() || '/离线下载';
-    const repo = $('repo').value.trim();
-    const branch = $('branch').value.trim() || 'main';
-    const pat = $('pat').value.trim();
-    if (!urls || !repo || !pat) return;
+    localStorage.setItem('offline2cmcc_target', target);
+    const ok = await copy(urls);
+    const runUrl = `https://github.com/${repo}/actions/workflows/${WORKFLOW}`;
+    show((ok ? '✅ 链接已复制。' : '⚠️ 自动复制失败，请手动复制上方链接。') +
+      ' 请在打开的页面点 <b>Run workflow</b> → 粘贴到 <code>urls</code> → 目录填 <code>' +
+      target.replace(/[<>&"]/g, '') + '</code> → 点绿色 Run workflow。' +
+      `<br><a href="${runUrl}" target="_blank" rel="noopener">打开 Actions 触发页</a>`);
+    window.open(runUrl, '_blank', 'noopener');
+  });
 
-    submitBtn.disabled = true;
-    show('正在提交任务…');
+  $('check').addEventListener('click', async () => {
+    show('正在查询…');
     try {
-      const since = new Date(Date.now() - 5000);
-      await api(`/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, pat, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref: branch, inputs: { urls, target_dir: target } })
-      });
-      statusEl.innerHTML = '🚀 任务已提交，等待 GitHub Actions 运行… · ' +
-        `<a href="https://github.com/${repo}/actions/workflows/${WORKFLOW}" target="_blank" rel="noopener">打开 Actions</a>`;
-      statusEl.className = 'show';
-      poll(repo, pat, since);
+      const res = await fetch(`${API}/repos/${repo}/actions/workflows/${WORKFLOW}/runs?per_page=1`);
+      if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+      const run = (await res.json()).workflow_runs[0];
+      if (!run) { show('暂无运行记录'); return; }
+      const link = `<a href="${run.html_url}" target="_blank" rel="noopener">查看日志</a>`;
+      const time = new Date(run.created_at).toLocaleString('zh-CN');
+      if (run.status !== 'completed') {
+        show(`⏳ 运行中（${run.status === 'queued' ? '排队中' : '下载/上传中'}）· ${time} · ${link}`);
+      } else if (run.conclusion === 'success') {
+        show(`✅ 最近一次任务成功 · ${time} · ${link}`, 'ok');
+      } else {
+        show(`❌ 最近一次任务失败（${run.conclusion}）· ${time} · ${link}`, 'error');
+      }
     } catch (err) {
-      show('提交失败：' + err.message, 'error');
-    } finally {
-      submitBtn.disabled = false;
+      show('查询失败：' + err.message, 'error');
     }
   });
 </script>
