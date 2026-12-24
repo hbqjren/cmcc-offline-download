@@ -13,7 +13,7 @@ on:
         default: '/'
         type: string
       filename:
-        description: '自定义上传文件名（可选，留空保持原名，仅单文件生效）'
+        description: '自定义云端文件名或完整云端路径（可选，留空保持原名，仅单文件生效，例如 cover.jpg 或 /backup/cover.jpg）'
         required: false
         type: string
 
@@ -65,37 +65,66 @@ jobs:
           echo "下载完成："
           du -sh ./dl
 
-      - name: 重命名下载文件（可选）
-        env:
-          FILENAME: ${{ inputs.filename }}
-        run: |
-          if [ -z "$FILENAME" ]; then
-            echo "未指定文件名，保持原文件名"
-            exit 0
-          fi
-          SAFE="$(basename -- "$FILENAME")"
-          if [ "$SAFE" != "$FILENAME" ] || [ "$SAFE" = "." ] || [ "$SAFE" = ".." ]; then
-            echo "::error::文件名不能包含路径分隔符"
-            exit 1
-          fi
-          count="$(find ./dl -mindepth 1 -maxdepth 1 | wc -l)"
-          if [ "$count" -ne 1 ]; then
-            echo "::warning::下载结果有 $count 个条目，跳过重命名（仅单文件生效）"
-            exit 0
-          fi
-          src="$(find ./dl -mindepth 1 -maxdepth 1 -print -quit)"
-          if [ -d "$src" ]; then
-            echo "::warning::下载结果为目录，跳过重命名"
-            exit 0
-          fi
-          mv -- "$src" "./dl/$SAFE"
-          echo "已重命名为：$SAFE"
-
-      - name: 上传到移动云盘
+      - name: 上传到移动云盘（上传时指定云端文件名）
         env:
           TARGET_DIR: ${{ inputs.target_dir || '/' }}
+          FILENAME: ${{ inputs.filename }}
         run: |
+          set -euo pipefail
           CFG="./repo/bin/cloud139rc.toml"
-          ./repo/bin/cloud139 mkdir -p "$TARGET_DIR" -c "$CFG"
-          # ./dl/ 末尾的 / 表示只上传目录内容，不在云端多套一层 dl 目录
-          ./repo/bin/cloud139 upload -f ./dl/ "$TARGET_DIR" -c "$CFG"
+          CLOUD139="./repo/bin/cloud139"
+
+          # 规范化目标目录：以 / 开头、无末尾 /（根目录为 /）
+          BASE_DIR="$(printf '%s' "${TARGET_DIR:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
+          BASE_DIR="/${BASE_DIR}"
+
+          # 不改动本地文件名，改为在 cloud139 upload 时直接指定云端文件完整路径
+          CLOUD_TARGET=""
+          if [ -n "$FILENAME" ]; then
+            RAW="${FILENAME//\\//}"
+            case "$RAW" in
+              ""|"/"|*/)
+                echo "::error::自定义云端文件名不能为空或以 / 结尾"
+                exit 1
+                ;;
+            esac
+            if printf '%s' "$RAW" | grep -Eq '(^|/)\.\.(/|$)' || printf '%s' "$RAW" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+              echo "::error::自定义云端文件名不能包含 .. 或控制字符"
+              exit 1
+            fi
+            if [[ "$RAW" == /* ]]; then
+              CLOUD_TARGET="$(printf '%s' "$RAW" | sed 's#//*#/#g')"
+            else
+              CLOUD_TARGET="$(printf '%s' "${BASE_DIR%/}/$RAW" | sed 's#//*#/#g')"
+            fi
+          fi
+
+          # 自定义云端文件名仅单文件生效；多文件或目录结果时回退为按原文件名上传
+          SRC=""
+          if [ -n "$CLOUD_TARGET" ]; then
+            count="$(find ./dl -mindepth 1 -maxdepth 1 | wc -l)"
+            if [ "$count" -ne 1 ]; then
+              echo "::warning::下载结果有 $count 个条目，跳过自定义云端文件名（仅单文件生效）"
+              CLOUD_TARGET=""
+            else
+              candidate="$(find ./dl -mindepth 1 -maxdepth 1 -print -quit)"
+              if [ -d "$candidate" ]; then
+                echo "::warning::下载结果为目录，跳过自定义云端文件名"
+                CLOUD_TARGET=""
+              else
+                SRC="$candidate"
+              fi
+            fi
+          fi
+
+          if [ -n "$CLOUD_TARGET" ]; then
+            PARENT_DIR="${CLOUD_TARGET%/*}"
+            [ -n "$PARENT_DIR" ] || PARENT_DIR="/"
+            "$CLOUD139" mkdir -p "$PARENT_DIR" -c "$CFG"
+            echo "上传 $SRC -> $CLOUD_TARGET（云端文件名由 cloud139 upload 指定）"
+            "$CLOUD139" upload "$SRC" "$CLOUD_TARGET" -c "$CFG"
+          else
+            "$CLOUD139" mkdir -p "$BASE_DIR" -c "$CFG"
+            # ./dl/ 末尾的 / 表示只上传目录内容，不在云端多套一层 dl 目录
+            "$CLOUD139" upload -f ./dl/ "$BASE_DIR" -c "$CFG"
+          fi
