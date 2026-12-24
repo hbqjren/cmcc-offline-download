@@ -90,6 +90,19 @@
     statusEl.className = 'show ' + cls;
   }
 
+  // 支持把下载链接直接放在路径里传入，例如：
+  //   /https%3A%2F%2Fexample.com%2Fa.zip  或  /https://example.com/a.zip
+  // 路径非空时自动填入下载地址框，但不自动提交，需人工确认。
+  (function prefillFromPath() {
+    let raw = (location.pathname || '').replace(/^\/+/, '');
+    try { raw = decodeURIComponent(raw); } catch (_) {}
+    if (!raw || raw === 'index.html') return;
+    $('urls').value = raw;
+    if (!/^(https?|ftp):\/\/|^magnet:|^ed2k:/i.test(raw)) {
+      show('已从网址路径载入内容，请确认是否为有效下载地址');
+    }
+  })();
+
   async function api(path) {
     const res = await fetch(API + path, {
       headers: {
