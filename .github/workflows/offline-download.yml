@@ -47,23 +47,36 @@ jobs:
           URLS: ${{ inputs.urls }}
         run: |
           mkdir -p ./dl
-          printf '%s\n' "$URLS" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' > "$RUNNER_TEMP/urls.txt"
-          if [ ! -s "$RUNNER_TEMP/urls.txt" ]; then
-            echo "::error::没有有效的下载链接"
-            exit 1
-          fi
-          ./repo/bin/aria2c -i "$RUNNER_TEMP/urls.txt" \
-            --dir=./dl \
-            --continue=true \
-            --max-tries=3 \
-            --retry-wait=5 \
-            --max-connection-per-server=8 \
-            --split=8 \
-            --min-split-size=1M \
-            --console-log-level=warn \
+          # 预先为每条链接计算安全短文件名，避免 aria2c 在重定向后
+          # 把整条 URL 编码成超长/含非法字符的文件名导致 cloud139 上传失败
+          python3 ./repo/scripts/prepare_downloads.py --plan "$RUNNER_TEMP/plan.tsv"
+          ARIA2_COMMON=(
+            --dir=./dl
+            --continue=true
+            --max-tries=3
+            --retry-wait=5
+            --max-connection-per-server=8
+            --split=8
+            --min-split-size=1M
+            --console-log-level=warn
             --summary-interval=10
+          )
+          failed=0
+          while IFS=$'\t' read -r name url; do
+            [ -n "$url" ] || continue
+            echo "开始下载: $url"
+            if [ -n "$name" ]; then
+              echo "本地文件名: $name"
+              ./repo/bin/aria2c "${ARIA2_COMMON[@]}" --out="$name" "$url" || failed=1
+            else
+              ./repo/bin/aria2c "${ARIA2_COMMON[@]}" "$url" || failed=1
+            fi
+          done < "$RUNNER_TEMP/plan.tsv"
+          # 兜底规范化 magnet/种子或 Content-Disposition 产生的异常文件名
+          python3 ./repo/scripts/prepare_downloads.py --sanitize ./dl
           echo "下载完成："
           du -sh ./dl
+          [ "$failed" -eq 0 ]
 
       - name: 上传到移动云盘（上传时指定云端文件名）
         env:
@@ -78,7 +91,7 @@ jobs:
           BASE_DIR="$(printf '%s' "${TARGET_DIR:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
           BASE_DIR="/${BASE_DIR}"
 
-          # 不改动本地文件名，改为在 cloud139 upload 时直接指定云端文件完整路径
+          # 本地文件名已在下载阶段规范化；上传时直接指定云端文件完整路径
           CLOUD_TARGET=""
           if [ -n "$FILENAME" ]; then
             RAW="${FILENAME//\\//}"
