@@ -3,19 +3,12 @@ name: 离线下载并上传到移动云盘
 on:
   workflow_dispatch:
     inputs:
-      urls:
-        description: '下载链接（每行一个，支持 http/https/ftp/magnet）'
+      url:
+        description: '下载链接'
         required: true
-        type: string
       target_dir:
         description: '移动云盘目标目录'
-        required: false
         default: '/'
-        type: string
-      filename:
-        description: '自定义云端文件名或完整云端路径（可选，留空保持原名，仅单文件生效，例如 cover.jpg 或 /backup/cover.jpg）'
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -25,113 +18,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: 检出仓库内的本地工具
-        run: |
-          git clone --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" ./repo
-          chmod +x ./repo/bin/aria2c ./repo/bin/cloud139
-          ./repo/bin/aria2c --version | head -n 1
-          ./repo/bin/cloud139 --version
-
-      - name: 登录移动云盘
-        run: 
-          ./repo/bin/cloud139 login -t ./repo/bin/cloud139rc.toml
-
-      - name: aria2c 离线下载
-        env:
-          URLS: ${{ inputs.urls }}
-        run: |
-          mkdir -p ./dl
-          # 预先为每条链接计算安全短文件名，避免 aria2c 在重定向后
-          # 把整条 URL 编码成超长/含非法字符的文件名导致 cloud139 上传失败
-          python3 ./repo/scripts/prepare_downloads.py --plan "$RUNNER_TEMP/plan.tsv"
-          ARIA2_COMMON=(
-            --dir=./dl
-            --continue=true
-            --max-tries=3
-            --retry-wait=5
-            --max-connection-per-server=8
-            --split=8
-            --min-split-size=1M
-            --console-log-level=warn
-            --summary-interval=10
-          )
-          failed=0
-          while IFS=$'\t' read -r name url; do
-            [ -n "$url" ] || continue
-            echo "开始下载: $url"
-            if [ -n "$name" ]; then
-              echo "本地文件名: $name"
-              ./repo/bin/aria2c "${ARIA2_COMMON[@]}" --out="$name" "$url" || failed=1
-            else
-              ./repo/bin/aria2c "${ARIA2_COMMON[@]}" "$url" || failed=1
-            fi
-          done < "$RUNNER_TEMP/plan.tsv"
-          # 兜底规范化 magnet/种子或 Content-Disposition 产生的异常文件名
-          python3 ./repo/scripts/prepare_downloads.py --sanitize ./dl
-          echo "下载完成："
-          du -sh ./dl
-          [ "$failed" -eq 0 ]
-
-      - name: 上传到移动云盘（上传时指定云端文件名）
-        env:
-          TARGET_DIR: ${{ inputs.target_dir || '/' }}
-          FILENAME: ${{ inputs.filename }}
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - env:
+          URL: ${{ inputs.url }}
+          DEST: ${{ inputs.target_dir || '/' }}
+          MOBILE_AUTH: ${{ secrets.MOBILE_AUTH }}
         run: |
           set -euo pipefail
-          CFG="./repo/bin/cloud139rc.toml"
-          CLOUD139="./repo/bin/cloud139"
-
-          # 规范化目标目录：以 / 开头、无末尾 /（根目录为 /）
-          BASE_DIR="$(printf '%s' "${TARGET_DIR:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
-          BASE_DIR="/${BASE_DIR}"
-
-          # 本地文件名已在下载阶段规范化；上传时直接指定云端文件完整路径
-          CLOUD_TARGET=""
-          if [ -n "$FILENAME" ]; then
-            RAW="${FILENAME//\\//}"
-            case "$RAW" in
-              ""|"/"|*/)
-                echo "::error::自定义云端文件名不能为空或以 / 结尾"
-                exit 1
-                ;;
-            esac
-            if printf '%s' "$RAW" | grep -Eq '(^|/)\.\.(/|$)' || printf '%s' "$RAW" | LC_ALL=C grep -q '[[:cntrl:]]'; then
-              echo "::error::自定义云端文件名不能包含 .. 或控制字符"
-              exit 1
-            fi
-            if [[ "$RAW" == /* ]]; then
-              CLOUD_TARGET="$(printf '%s' "$RAW" | sed 's#//*#/#g')"
-            else
-              CLOUD_TARGET="$(printf '%s' "${BASE_DIR%/}/$RAW" | sed 's#//*#/#g')"
-            fi
-          fi
-
-          # 自定义云端文件名仅单文件生效；多文件或目录结果时回退为按原文件名上传
-          SRC=""
-          if [ -n "$CLOUD_TARGET" ]; then
-            count="$(find ./dl -mindepth 1 -maxdepth 1 | wc -l)"
-            if [ "$count" -ne 1 ]; then
-              echo "::warning::下载结果有 $count 个条目，跳过自定义云端文件名（仅单文件生效）"
-              CLOUD_TARGET=""
-            else
-              candidate="$(find ./dl -mindepth 1 -maxdepth 1 -print -quit)"
-              if [ -d "$candidate" ]; then
-                echo "::warning::下载结果为目录，跳过自定义云端文件名"
-                CLOUD_TARGET=""
-              else
-                SRC="$candidate"
-              fi
-            fi
-          fi
-
-          if [ -n "$CLOUD_TARGET" ]; then
-            PARENT_DIR="${CLOUD_TARGET%/*}"
-            [ -n "$PARENT_DIR" ] || PARENT_DIR="/"
-            "$CLOUD139" mkdir -p "$PARENT_DIR" -c "$CFG"
-            echo "上传 $SRC -> $CLOUD_TARGET（云端文件名由 cloud139 upload 指定）"
-            "$CLOUD139" upload "$SRC" "$CLOUD_TARGET" -c "$CFG"
-          else
-            "$CLOUD139" mkdir -p "$BASE_DIR" -c "$CFG"
-            # ./dl/ 末尾的 / 表示只上传目录内容，不在云端多套一层 dl 目录
-            "$CLOUD139" upload -f ./dl/ "$BASE_DIR" -c "$CFG"
-          fi
+          BIN="$PWD/repo/bin"
+          CFG="$RUNNER_TEMP/cloud139rc.toml"
+          "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
+          mkdir -p ./dl
+          FILENAME="$(basename "${URL%%\?*}")"
+          "$BIN/aria2c" --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
+            --max-connection-per-server=8 --split=8 --min-split-size=1M \
+            --console-log-level=warn --summary-interval=10 \
+            --out="$FILENAME" "$URL"
+          "$BIN/cloud139" mkdir -p "$DEST" -c "$CFG"
+          cd ./dl
+          "$BIN/cloud139" upload "./$FILENAME" "$DEST" -c "$CFG"
