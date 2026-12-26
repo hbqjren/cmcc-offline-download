@@ -33,14 +33,8 @@ jobs:
           ./repo/bin/cloud139 --version
 
       - name: 登录移动云盘
-        env:
-          CLOUD139_AUTH: ${{ secrets.CLOUD139_AUTH }}
-        run: |
-          if [ -z "$CLOUD139_AUTH" ]; then
-            echo "::error::缺少 Secrets.CLOUD139_AUTH，请在仓库 Settings -> Secrets and variables -> Actions 中添加"
-            exit 1
-          fi
-          ./repo/bin/cloud139 login -t "$CLOUD139_AUTH" -c ./repo/bin/cloud139rc.toml
+        run: 
+          ./repo/bin/cloud139 login -t ./repo/bin/cloud139rc.toml
 
       - name: aria2c 离线下载
         env:
