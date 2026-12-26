@@ -23,12 +23,11 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); } catch (_) {
     return json({ ok: false, error: "请求体不是合法 JSON" }, 400);
   }
-  const urls = String(body.urls || "").trim();
-  if (!urls) return json({ ok: false, error: "缺少下载地址" }, 400);
+  const url = String(body.url || body.urls || "").trim().split(/\s+/)[0];
+  if (!url) return json({ ok: false, error: "缺少下载地址" }, 400);
 
   const repo = env.GITHUB_REPO || "hbqjren/cmcc-offline-download";
   const targetDir = String(body.target_dir || "/离线下载").trim() || "/离线下载";
-  const filename = String(body.filename || "").trim();
 
   const res = await fetch(
     `https://api.github.com/repos/${repo}/actions/workflows/offline-download.yml/dispatches`,
@@ -43,7 +42,7 @@ export async function onRequestPost({ request, env }) {
       },
       body: JSON.stringify({
         ref: "main",
-        inputs: { urls, target_dir: targetDir, filename }
+        inputs: { url, target_dir: targetDir }
       })
     }
   );

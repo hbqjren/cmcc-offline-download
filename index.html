@@ -48,20 +48,14 @@
   <div class="card">
     <form id="form">
       <div class="field">
-        <label for="urls">下载地址</label>
-        <textarea id="urls" placeholder="https://example.com/file.zip&#10;magnet:?xt=urn:btih:..." required></textarea>
-        <div class="hint">每行一个，支持 http / https / ftp / magnet / 种子链接</div>
+        <label for="url">下载地址</label>
+        <input id="url" placeholder="https://example.com/file.zip" required>
+        <div class="hint">单个下载链接，云端文件名取自链接路径</div>
       </div>
 
       <div class="field">
         <label for="target">移动云盘目标目录</label>
         <input id="target" value="/" placeholder="/">
-      </div>
-
-      <div class="field">
-        <label for="filename">自定义云端文件名（可选）</label>
-        <input id="filename" placeholder="留空保持原名，例如：影片.mp4 或 /backup/cover.jpg">
-        <div class="hint">上传时由 cloud139 直接指定云端文件名，支持完整云端路径；仅单个下载文件生效</div>
       </div>
 
       <button id="submit" type="submit">开始下载并上传</button>
@@ -97,7 +91,7 @@
     let raw = (location.pathname || '').replace(/^\/+/, '');
     try { raw = decodeURIComponent(raw); } catch (_) {}
     if (!raw || raw === 'index.html') return;
-    $('urls').value = raw;
+    $('url').value = raw;
     if (!/^(https?|ftp):\/\/|^magnet:|^ed2k:/i.test(raw)) {
       show('已从网址路径载入内容，请确认是否为有效下载地址');
     }
@@ -140,10 +134,9 @@
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
-    const urls = $('urls').value.trim();
+    const url = $('url').value.trim();
     const target = $('target').value.trim() || '/';
-    const filename = $('filename').value.trim();
-    if (!urls) return;
+    if (!url) return;
     localStorage.setItem('offline2cmcc_target_v2', target);
     submitBtn.disabled = true;
     show('正在提交任务…');
@@ -152,7 +145,7 @@
       const res = await fetch(SUBMIT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urls, target_dir: target, filename })
+        body: JSON.stringify({ url, target_dir: target })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
