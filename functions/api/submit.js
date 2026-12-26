@@ -28,6 +28,7 @@ export async function onRequestPost({ request, env }) {
 
   const repo = env.GITHUB_REPO || "hbqjren/cmcc-offline-download";
   const targetDir = String(body.target_dir || "/离线下载").trim() || "/离线下载";
+  const filename = String(body.filename || "").trim();
 
   const res = await fetch(
     `https://api.github.com/repos/${repo}/actions/workflows/offline-download.yml/dispatches`,
@@ -42,7 +43,7 @@ export async function onRequestPost({ request, env }) {
       },
       body: JSON.stringify({
         ref: "main",
-        inputs: { url, target_dir: targetDir }
+        inputs: { url, target_dir: targetDir, filename }
       })
     }
   );

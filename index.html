@@ -58,6 +58,12 @@
         <input id="target" value="/" placeholder="/">
       </div>
 
+      <div class="field">
+        <label for="filename">自定义云端文件名（可选）</label>
+        <input id="filename" placeholder="例如：cover.jpg 或 /backup/cover.jpg">
+        <div class="hint">留空则沿用下载文件名；填写后由 cloud139 直接指定云端路径</div>
+      </div>
+
       <button id="submit" type="submit">开始下载并上传</button>
       <div id="status"></div>
     </form>
@@ -136,6 +142,7 @@
     e.preventDefault();
     const url = $('url').value.trim();
     const target = $('target').value.trim() || '/';
+    const filename = $('filename').value.trim();
     if (!url) return;
     localStorage.setItem('offline2cmcc_target_v2', target);
     submitBtn.disabled = true;
@@ -145,7 +152,7 @@
       const res = await fetch(SUBMIT_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, target_dir: target })
+        body: JSON.stringify({ url, target_dir: target, filename })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {

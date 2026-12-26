@@ -9,6 +9,8 @@ on:
       target_dir:
         description: '移动云盘目标目录'
         default: '/'
+      filename:
+        description: '自定义云端文件名或完整路径（可选，例如 cover.jpg 或 /backup/cover.jpg）'
 
 permissions:
   contents: read
@@ -27,6 +29,7 @@ jobs:
       - env:
           URL: ${{ inputs.url }}
           DEST: ${{ inputs.target_dir || '/' }}
+          CLOUD_NAME: ${{ inputs.filename }}
           MOBILE_AUTH: ${{ secrets.MOBILE_AUTH }}
         run: |
           set -euo pipefail
@@ -34,11 +37,25 @@ jobs:
           CFG="$RUNNER_TEMP/cloud139rc.toml"
           "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
           mkdir -p ./dl
-          FILENAME="$(basename "${URL%%\?*}")"
+          NAME="$(basename "${URL%%\?*}")"
           "$BIN/aria2c" --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
             --max-connection-per-server=8 --split=8 --min-split-size=1M \
             --console-log-level=warn --summary-interval=10 \
-            --out="$FILENAME" "$URL"
-          "$BIN/cloud139" mkdir -p "$DEST" -c "$CFG"
+            --out="$NAME" "$URL"
+          DEST_DIR="/$(printf '%s' "${DEST:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
+          TARGET="$DEST_DIR"
+          if [ -n "$CLOUD_NAME" ]; then
+            RAW="${CLOUD_NAME//\\//}"
+            case "$RAW" in ""|"/"|*/) echo "::error::自定义云端文件名无效"; exit 1;; esac
+            if printf '%s' "$RAW" | LC_ALL=C grep -Eq '(^|/)\.\.(/|$)'; then
+              echo "::error::云端文件名不能包含 .."; exit 1
+            fi
+            case "$RAW" in
+              /*) TARGET="$(printf '%s' "$RAW" | sed 's#//*#/#g')" ;;
+              *)  TARGET="$(printf '%s' "${DEST_DIR%/}/$RAW" | sed 's#//*#/#g')" ;;
+            esac
+            DEST_DIR="${TARGET%/*}"; [ -n "$DEST_DIR" ] || DEST_DIR=/
+          fi
+          "$BIN/cloud139" mkdir -p "$DEST_DIR" -c "$CFG"
           cd ./dl
-          "$BIN/cloud139" upload "./$FILENAME" "$DEST" -c "$CFG"
+          "$BIN/cloud139" upload "./$NAME" "$TARGET" -c "$CFG"
