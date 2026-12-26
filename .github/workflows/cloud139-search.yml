@@ -41,7 +41,9 @@ jobs:
           BIN="$PWD/repo/bin"
           CFG="$RUNNER_TEMP/cloud139rc.toml"
           "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
-          if ! "$BIN/cloud139" search --format json -s 50 "$KEYWORD" "$SEARCH_PATH" -c "$CFG" > "$RUNNER_TEMP/search.json"; then
-            "$BIN/cloud139" ls -R --format json "$SEARCH_PATH" -c "$CFG" > "$RUNNER_TEMP/list.json"
+          if "$BIN/cloud139" search --format json -s 50 "$KEYWORD" "$SEARCH_PATH" -c "$CFG" > "$RUNNER_TEMP/search.json"; then
+            python3 ./repo/scripts/cloud139_search.py "$RUNNER_TEMP/search.json" "$BIN/cloud139" "$CFG" "${GET_URL:-false}" "$KEYWORD" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "cloud139 search 不兼容云端文件名，回退为签名 API 搜索"
+            python3 ./repo/scripts/cloud139_search.py --api "$KEYWORD" "$SEARCH_PATH" "${GET_URL:-false}" | tee -a "$GITHUB_OUTPUT"
           fi
-          python3 ./repo/scripts/cloud139_search.py "$RUNNER_TEMP/search.json" "$BIN/cloud139" "$CFG" "${GET_URL:-false}" "$KEYWORD" "$RUNNER_TEMP/list.json" | tee -a "$GITHUB_OUTPUT"
