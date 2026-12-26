@@ -67,12 +67,17 @@ export async function onRequestGet({ request, env }) {
     const data = await res.json();
     const job = (data.jobs || [])[0];
     if (!job) return json({ ok: true, status: "queued" });
+    const decode = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))));
     const encoded = job.outputs && job.outputs.result;
-    if (encoded) {
-      const text = new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
-      return json({ ok: true, status: "completed", conclusion: job.conclusion, result: JSON.parse(text) });
+    let result = encoded ? decode(encoded) : null;
+    if (!result && job.status === "completed" && job.conclusion === "success") {
+      const logRes = await fetch(`${apiBase(env)}/actions/jobs/${job.id}/logs`, { headers: ghHeaders(env) });
+      if (logRes.ok) {
+        const match = (await logRes.text()).match(/result=([A-Za-z0-9+/=]{8,})/);
+        if (match) result = decode(match[1]);
+      }
     }
-    return json({ ok: true, status: job.status, conclusion: job.conclusion });
+    return json({ ok: true, status: job.status, conclusion: job.conclusion, result });
   } catch (err) {
     return json({ ok: false, error: String(err) }, 502);
   }
