@@ -18,6 +18,8 @@ jobs:
   search:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      result: ${{ steps.do_search.outputs.result }}
     steps:
       - uses: actions/checkout@v7
         env:
@@ -25,7 +27,8 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
           path: repo
-      - env:
+      - id: do_search
+        env:
           KEYWORD: ${{ inputs.keyword }}
           GET_URL: ${{ inputs.get_url }}
           MOBILE_AUTH: ${{ secrets.MOBILE_AUTH }}
