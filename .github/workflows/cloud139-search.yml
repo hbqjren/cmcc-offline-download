@@ -6,6 +6,9 @@ on:
       keyword:
         description: '搜索关键词'
         required: true
+      path:
+        description: '搜索目录'
+        default: '/'
       get_url:
         description: '只获取文件下载直链'
         type: boolean
@@ -30,6 +33,7 @@ jobs:
       - id: do_search
         env:
           KEYWORD: ${{ inputs.keyword }}
+          SEARCH_PATH: ${{ inputs.path || '/' }}
           GET_URL: ${{ inputs.get_url }}
           MOBILE_AUTH: ${{ secrets.MOBILE_AUTH }}
         run: |
@@ -37,5 +41,5 @@ jobs:
           BIN="$PWD/repo/bin"
           CFG="$RUNNER_TEMP/cloud139rc.toml"
           "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
-          "$BIN/cloud139" search --format json -s 50 "$KEYWORD" -c "$CFG" > "$RUNNER_TEMP/search.json"
+          "$BIN/cloud139" search --format json -s 50 "$KEYWORD" "$SEARCH_PATH" -c "$CFG" > "$RUNNER_TEMP/search.json"
           python3 ./repo/scripts/cloud139_search.py "$RUNNER_TEMP/search.json" "$BIN/cloud139" "$CFG" "${GET_URL:-false}" >> "$GITHUB_OUTPUT"

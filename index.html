@@ -82,6 +82,10 @@
   <div class="card">
     <label for="keyword">搜索移动云盘文件</label>
     <input id="keyword" placeholder="输入文件名关键词，例如 cover.jpg 或 .pdf">
+    <div class="field" style="margin:12px 0 0">
+      <label for="search_path">搜索目录（可选，默认根目录 /）</label>
+      <input id="search_path" value="/" placeholder="/">
+    </div>
     <label class="check"><input type="checkbox" id="get_url"> 只获取文件下载直链</label>
     <button id="search_btn" type="button">搜索文件</button>
     <div id="search_status"></div>
@@ -258,7 +262,7 @@
       const res = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keyword, get_url: getUrl })
+        body: JSON.stringify({ keyword, path: $('search_path').value.trim() || '/', get_url: getUrl })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || (res.status + ' ' + res.statusText));

@@ -29,13 +29,14 @@ export async function onRequestPost({ request, env }) {
   const keyword = String(body.keyword || "").trim().slice(0, 100);
   if (!keyword) return json({ ok: false, error: "请输入搜索关键词" }, 400);
   const getUrl = Boolean(body.get_url);
+  const path = String(body.path || "/").trim() || "/";
 
   const headers = ghHeaders(env);
   const since = new Date(Date.now() - 5000);
   const res = await fetch(`${apiBase(env)}/actions/workflows/cloud139-search.yml/dispatches`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ ref: "main", inputs: { keyword, get_url: getUrl ? "true" : "false" } }),
+    body: JSON.stringify({ ref: "main", inputs: { keyword, path, get_url: getUrl ? "true" : "false" } }),
   });
   if (res.status !== 204) {
     const detail = await res.text();
