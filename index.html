@@ -35,11 +35,21 @@
       background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     button:hover { background: var(--primary-hover); }
     button:disabled { opacity: .55; cursor: not-allowed; }
-    #status { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 8px;
+    #status, #search_status { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 8px;
       border: 1px solid var(--border); font-size: 14px; word-break: break-all; }
-    #status.show { display: block; }
-    #status.error { border-color: var(--err); color: var(--err); }
-    #status.ok { border-color: var(--ok); color: var(--ok); }
+    #status.show, #search_status.show { display: block; }
+    #status.error, #search_status.error { border-color: var(--err); color: var(--err); }
+    #status.ok, #search_status.ok { border-color: var(--ok); color: var(--ok); }
+    .check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 400;
+      margin: 8px 0 12px; cursor: pointer; }
+    .check input { width: auto; }
+    #search_result { display: none; margin-top: 14px; font-size: 13px; }
+    #search_result.show { display: block; }
+    .hit { padding: 8px 0; border-top: 1px solid var(--border); word-break: break-all; }
+    .hit .name { font-weight: 600; }
+    .hit .meta { color: var(--muted); font-size: 12px; }
+    .hit .link { margin-top: 4px; font-size: 12px; word-break: break-all; }
+    .hit button { width: auto; padding: 3px 10px; margin-top: 6px; font-size: 12px; }
     a { color: var(--primary); }
   </style>
 </head>
@@ -67,6 +77,15 @@
       <button id="submit" type="submit">开始下载并上传</button>
       <div id="status"></div>
     </form>
+  </div>
+
+  <div class="card">
+    <label for="keyword">搜索移动云盘文件</label>
+    <input id="keyword" placeholder="输入文件名关键词，例如 cover.jpg 或 .pdf">
+    <label class="check"><input type="checkbox" id="get_url"> 只获取文件下载直链</label>
+    <button id="search_btn" type="button">搜索文件</button>
+    <div id="search_status"></div>
+    <div id="search_result"></div>
   </div>
 
 </div>
@@ -165,6 +184,91 @@
       show('提交失败：' + err.message, 'error');
     } finally {
       submitBtn.disabled = false;
+    }
+  });
+
+  const searchBtn = $('search_btn');
+  const searchStatus = $('search_status');
+  const resultEl = $('search_result');
+  function showSearch(msg, cls = '') {
+    searchStatus.innerHTML = msg;
+    searchStatus.className = 'show ' + cls;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function fmtSize(n) {
+    if (!n) return '';
+    const u = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i ? n.toFixed(1) : n) + ' ' + u[i];
+  }
+
+  async function pollSearch(runId) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      try {
+        const res = await fetch('/api/search?run_id=' + runId);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '查询失败');
+        if (data.status === 'completed') {
+          if (data.conclusion !== 'success') {
+            showSearch('搜索失败 · ' +
+              `<a href="https://github.com/${repo}/actions/runs/${runId}" target="_blank" rel="noopener">查看 Actions 日志</a>`, 'error');
+            return;
+          }
+          const r = data.result || { items: [], total: 0 };
+          resultEl.className = 'show';
+          if (!r.items.length) {
+            resultEl.innerHTML = '<div class="hint">未找到匹配文件</div>';
+          } else {
+            resultEl.innerHTML = `<div class="hint">共 ${r.total} 个结果，显示前 ${r.items.length} 个文件</div>` +
+              r.items.map(x => `<div class="hit"><div class="name">${esc(x.name)}</div>` +
+                `<div class="meta">${esc(x.path)}${x.size ? ' · ' + fmtSize(x.size) : ''}</div>` +
+                (x.url ? `<div class="link">下载直链：${esc(x.url)}</div>` +
+                  `<button type="button" data-copy="${esc(x.url)}">复制直链</button>` : '') +
+                (x.error ? `<div class="meta">${esc(x.error)}</div>` : '') + '</div>').join('');
+            resultEl.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+              try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '已复制'; }
+              catch (_) { b.textContent = '请手动复制'; }
+            }));
+          }
+          showSearch('✅ 搜索完成');
+          return;
+        }
+        showSearch('⏳ 正在搜索移动云盘…');
+      } catch (e) {
+        showSearch('查询搜索结果失败：' + e.message, 'error');
+        return;
+      }
+    }
+    showSearch('搜索超时，请到 Actions 页面查看结果');
+  }
+
+  searchBtn.addEventListener('click', async () => {
+    const keyword = $('keyword').value.trim();
+    if (!keyword) return;
+    const getUrl = $('get_url').checked;
+    resultEl.className = '';
+    resultEl.innerHTML = '';
+    searchBtn.disabled = true;
+    showSearch('正在提交搜索任务…');
+    try {
+      const res = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keyword, get_url: getUrl })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || (res.status + ' ' + res.statusText));
+      showSearch('⏳ 已提交搜索任务，等待结果…');
+      if (data.run_id) pollSearch(data.run_id);
+      else showSearch('任务已提交，请稍后在 Actions 查看结果');
+    } catch (err) {
+      showSearch('搜索失败：' + err.message, 'error');
+    } finally {
+      searchBtn.disabled = false;
     }
   });
 </script>
