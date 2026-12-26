@@ -34,5 +34,5 @@ jobs:
           BIN="$PWD/repo/bin"
           CFG="$RUNNER_TEMP/cloud139rc.toml"
           "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
-          "$BIN/cloud139" search --format json -s 50 "$KEYWORD" > "$RUNNER_TEMP/search.json"
+          "$BIN/cloud139" search --format json -s 50 "$KEYWORD" -c "$CFG" > "$RUNNER_TEMP/search.json"
           python3 ./repo/scripts/cloud139_search.py "$RUNNER_TEMP/search.json" "$BIN/cloud139" "$CFG" "${GET_URL:-false}" >> "$GITHUB_OUTPUT"
