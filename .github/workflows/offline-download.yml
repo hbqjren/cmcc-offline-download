@@ -38,21 +38,12 @@ jobs:
           "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
           mkdir -p ./dl
           NAME="$(basename "${URL%%\?*}")"
-          # GitHub Actions 的 run 步骤没有 TTY，aria2c 的进度条在非终端下不渲染，
-          # 且 console-log-level=warn 会连定期进度摘要一起吞掉。
-          # 这里分配伪终端让原生进度条写入日志，并把摘要放开到 notice 作兜底。
-          printf -v ARIA_CMD '%q ' "$BIN/aria2c" --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
+          # Actions 无 TTY，aria2c 不画进度条；放开日志级别到 notice 并用短周期摘要，
+          # 每 5 秒在日志里输出一行 [#id xxMiB/xxMiB(xx%) CN:8 DL:xxMiB ETA:xxs] 进度。
+          "$BIN/aria2c" --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
             --max-connection-per-server=8 --split=8 --min-split-size=1M \
             --console-log-level=notice --summary-interval=5 \
             --out="$NAME" "$URL"
-          if command -v script >/dev/null 2>&1; then
-            script -qec "$ARIA_CMD" /dev/null
-          else
-            "$BIN/aria2c" --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
-              --max-connection-per-server=8 --split=8 --min-split-size=1M \
-              --console-log-level=notice --summary-interval=5 \
-              --out="$NAME" "$URL"
-          fi
           DEST_DIR="/$(printf '%s' "${DEST:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
           TARGET="$DEST_DIR"
           if [ -n "$CLOUD_NAME" ]; then
