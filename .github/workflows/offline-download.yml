@@ -58,4 +58,13 @@ jobs:
           fi
           "$BIN/cloud139" mkdir -p "$DEST_DIR" -c "$CFG"
           cd ./dl
-          "$BIN/cloud139" upload "./$NAME" "$TARGET" -c "$CFG"
+          SIZE_BYTES="$(stat -c %s "./$NAME" 2>/dev/null || stat -f %z "./$NAME")"
+          echo "开始上传 $NAME（$SIZE_BYTES 字节）-> $TARGET"
+          # GitHub Actions 的 run 步骤没有 TTY，cloud139 自带进度条在非终端下完全不渲染，
+          # 只会留一行「上传完成」。这里分配伪终端，让原生进度卡逐步写入步骤日志。
+          if command -v script >/dev/null 2>&1; then
+            script -qec "\"$BIN/cloud139\" upload \"./$NAME\" \"$TARGET\" -c \"$CFG\"" /dev/null
+          else
+            "$BIN/cloud139" upload "./$NAME" "$TARGET" -c "$CFG"
+          fi
+          echo "✅ 上传步骤结束 $TARGET"
