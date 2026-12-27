@@ -1,0 +1,72 @@
+name: 离线下载并上传到移动云盘
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: '下载链接'
+        required: true
+      target_dir:
+        description: '移动云盘目标目录'
+        default: '/'
+      filename:
+        description: '自定义云端文件名或完整路径（可选，例如 cover.jpg 或 /backup/cover.jpg）'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref_name }}
+          path: repo
+      - env:
+          URL: ${{ inputs.url }}
+          DEST: ${{ inputs.target_dir || '/' }}
+          CLOUD_NAME: ${{ inputs.filename }}
+          MOBILE_AUTH: ${{ secrets.MOBILE_AUTH }}
+        run: |
+          set -euo pipefail
+          BIN="$PWD/repo/bin"
+          CFG="$RUNNER_TEMP/cloud139rc.toml"
+          "$BIN/cloud139" login -t "$MOBILE_AUTH" -c "$CFG"
+          mkdir -p ./dl
+          NAME="$(basename "${URL%%\?*}")"
+          # Actions 无 TTY，aria2c 不画进度条；放开日志级别到 notice 并用短周期摘要，
+          # 每 5 秒在日志里输出一行 [#id xxMiB/xxMiB(xx%) CN:8 DL:xxMiB ETA:xxs] 进度。
+          aria2c --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
+            --max-connection-per-server=8 --split=8 --min-split-size=1M \
+            --console-log-level=notice --summary-interval=5 \
+            --out="$NAME" "$URL"
+          DEST_DIR="/$(printf '%s' "${DEST:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
+          TARGET="$DEST_DIR"
+          if [ -n "$CLOUD_NAME" ]; then
+            RAW="${CLOUD_NAME//\\//}"
+            case "$RAW" in ""|"/"|*/) echo "::error::自定义云端文件名无效"; exit 1;; esac
+            if printf '%s' "$RAW" | LC_ALL=C grep -Eq '(^|/)\.\.(/|$)'; then
+              echo "::error::云端文件名不能包含 .."; exit 1
+            fi
+            case "$RAW" in
+              /*) TARGET="$(printf '%s' "$RAW" | sed 's#//*#/#g')" ;;
+              *)  TARGET="$(printf '%s' "${DEST_DIR%/}/$RAW" | sed 's#//*#/#g')" ;;
+            esac
+            DEST_DIR="${TARGET%/*}"; [ -n "$DEST_DIR" ] || DEST_DIR=/
+          fi
+          "$BIN/cloud139" mkdir -p "$DEST_DIR" -c "$CFG"
+          cd ./dl
+          SIZE_BYTES="$(stat -c %s "./$NAME" 2>/dev/null || stat -f %z "./$NAME")"
+          echo "开始上传 $NAME（$SIZE_BYTES 字节）-> $TARGET"
+          # GitHub Actions 的 run 步骤没有 TTY，cloud139 自带进度条在非终端下完全不渲染，
+          # 只会留一行「上传完成」。这里分配伪终端，让原生进度卡逐步写入步骤日志。
+          if command -v script >/dev/null 2>&1; then
+            script -qec "\"$BIN/cloud139\" upload \"./$NAME\" \"$TARGET\" -c \"$CFG\"" /dev/null
+          else
+            "$BIN/cloud139" upload "./$NAME" "$TARGET" -c "$CFG"
+          fi
+          echo "✅ 上传步骤结束 $TARGET"
