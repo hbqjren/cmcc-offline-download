@@ -17,5 +17,5 @@ jobs:
           ./bin/cloud139 -c bin/cloud139rc.toml login -t "$TOKEN"
           FILENAME="$(basename "${URL%%\?*}")"
           aria2c -x 10 -s 10 -o "$FILENAME" "$URL" \
-            && ./bin/cloud139 -c bin/cloud139rc.toml upload "./$FILENAME" "$DEST" \
+            && ./bin/cloud139 upload "./$FILENAME" "$DEST" \
             && rm -f "./$FILENAME" bin/cloud139rc.toml
