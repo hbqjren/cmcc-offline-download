@@ -18,10 +18,13 @@ jobs:
       NAME: ${{ inputs.name }}
       TOKEN: ${{ secrets.Authorization }}
     steps:
+      - uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
       - run: |
           set -euo pipefail
           CFG="${RUNNER_TEMP}/cloud139rc.toml"
-          BIN="$PWD/repo/bin/cloud139"
+          BIN="$PWD/bin/cloud139"
           "$BIN" login -t "$TOKEN" -c "$CFG"
           FILENAME="$(basename "${URL%%\?*}")"
           aria2c -x 10 -s 10 --out="$FILENAME" "$URL"
