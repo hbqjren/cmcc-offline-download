@@ -16,19 +16,18 @@ jobs:
       DEST: ${{ inputs.dest || '/' }}
       TOKEN: ${{ secrets.Authorization }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          path: repo
-          ref: main
       - run: |
           set -euo pipefail
           CFG="${RUNNER_TEMP}/cloud139rc.toml"
+          BIN="${RUNNER_TEMP}/cloud139"
           sudo apt-get update -qq
           sudo apt-get install -y aria2
-          BIN="$PWD/repo/bin"
-          "$BIN/cloud139" login -t "$TOKEN" -c "$CFG"
+          curl --fail --location --retry 3 \
+            --output "$BIN" \
+            "https://raw.githubusercontent.com/hbqjren/cmcc-offline-download/main/bin/cloud139"
+          chmod +x "$BIN"
+          "$BIN" login -t "$TOKEN" -c "$CFG"
           FILENAME="$(basename "${URL%%\?*}")"
           aria2c -x 10 -s 10 --out="$FILENAME" "$URL"
-          mkdir -p "$DEST"
-          "$BIN/cloud139" upload "./$FILENAME" "$DEST" -c "$CFG"
+          "$BIN" upload "./$FILENAME" "$DEST" -c "$CFG"
           rm -f "./$FILENAME"
