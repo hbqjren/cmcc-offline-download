@@ -9,22 +9,21 @@ permissions:
   contents: read
 
 jobs:
-  download_139:                       
+  download_139:
     runs-on: ubuntu-latest
     env:
       URL: ${{ inputs.url }}
       DEST: ${{ inputs.dest || '/' }}
-      TOKEN: ${{ secrets.Authorization}}
-      YAML
-steps:
-  - run: |
-      CFG="${RUNNER_TEMP}/cloud139rc.toml"
+      TOKEN: ${{ secrets.Authorization }}
+      CFG: ${{ runner.temp }}/cloud139rc.toml
     steps:
       - uses: actions/checkout@v7
         with:
           path: repo
       - run: |
           set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y aria2
           BIN="$PWD/repo/bin"
           "$BIN/cloud139" login -t "$TOKEN" -c "$CFG"
           FILENAME="$(basename "${URL%%\?*}")"
