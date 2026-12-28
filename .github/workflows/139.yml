@@ -1,10 +1,6 @@
 name: 下载并上传到 139 云盘
 on:
-  workflow_dispatch:
-    inputs:
-      url: { description: "下载地址 ($1)", required: true }
-      dest: { description: "云端目标目录 ($2)", default: "/" }
-      name: { description: "云端文件名（留空=用原文件名）", required: false }
+  push:
 
 permissions:
   contents: read
