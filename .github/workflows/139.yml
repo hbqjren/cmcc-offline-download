@@ -5,7 +5,7 @@ on:
       url: { description: "下载地址 ($1)", required: true }
       dest: { description: "云端目标 ($2)", default: "/" }
 jobs:
-  upload:
+  139:
     runs-on: ubuntu-latest
     env:
       GIT_DEFAULT_HASH: sha256
