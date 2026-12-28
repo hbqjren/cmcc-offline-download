@@ -1,0 +1,21 @@
+name: 下载并上传到 139 云盘
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: "下载地址 ($1)", required: true }
+      dest: { description: "云端目标 ($2)", default: "/" }
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      URL: ${{ inputs.url }}
+      DEST: ${{ inputs.dest || '/' }}
+      TOKEN: ${{ secrets.Authorization }}
+    steps:
+      - run: |
+          set -e
+          ./bin/cloud139 -c bin/cloud139rc.toml login -t "$TOKEN"
+          FILENAME="$(basename "${URL%%\?*}")"
+          aria2c -x 10 -s 10 -o "$FILENAME" "$URL" \
+            && ./bin/cloud139 -c bin/cloud139rc.toml upload "./$FILENAME" "$DEST" \
+            && rm -f "./$FILENAME" bin/cloud139rc.toml
