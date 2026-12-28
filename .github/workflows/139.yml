@@ -16,9 +16,10 @@ jobs:
       DEST: ${{ inputs.dest || '/' }}
       TOKEN: ${{ secrets.Authorization }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: repo
+          ref: main
       - run: |
           set -euo pipefail
           CFG="${RUNNER_TEMP}/cloud139rc.toml"
