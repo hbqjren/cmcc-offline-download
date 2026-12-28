@@ -12,22 +12,50 @@ permissions:
 jobs:
   download_139:
     runs-on: ubuntu-latest
-    env:
-      URL: ${{ inputs.url }}
-      DEST: ${{ inputs.dest || '/' }}
-      NAME: ${{ inputs.name }}
-      TOKEN: ${{ secrets.Authorization }}
+    timeout-minutes: 360
     steps:
-      - run: |
+      - uses: actions/checkout@v7
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref_name }}
+          path: repo
+      - env:
+          URL: ${{ inputs.url }}
+          DEST: ${{ inputs.dest || '/' }}
+          CLOUD_NAME: ${{ inputs.name }}
+          MOBILE_AUTH: ${{ secrets.MOBILE_AUTH }}
+        run: |
           set -euo pipefail
           CFG="${RUNNER_TEMP}/cloud139rc.toml"
-          BIN="$PWD/repo/bin"/cloud139"
-          "$BIN" login -t "$TOKEN" -c "$CFG"
-          FILENAME="$(basename "${URL%%\?*}")"
-          aria2c -x 10 -s 10 --out="$FILENAME" "$URL"
-          CLOUD_NAME="${NAME:-$FILENAME}"
-          TARGET="${DEST%/}/${CLOUD_NAME}"
-          TARGET="${TARGET//\/\//\/}"
+          BIN="$PWD/repo/bin/cloud139"
+          "$BIN" login -t "$MOBILE_AUTH" -c "$CFG"
+          mkdir -p ./dl
+          FILENAME="$(basename "${URL%%[\?#]*}")"
+          [ -n "$FILENAME" ] || FILENAME="download"
+          aria2c --dir=./dl --continue=true --max-tries=3 --retry-wait=5 \
+            --max-connection-per-server=8 --split=8 --min-split-size=1M \
+            --console-log-level=notice --summary-interval=5 \
+            --out="$FILENAME" "$URL"
 
-          "$BIN" upload "./$FILENAME" "$TARGET" -c "$CFG"
-          rm -f "./$FILENAME"
+          DEST_DIR="/$(printf '%s' "${DEST:-/}" | sed 's#//*#/#g; s#^/##; s#/$##')"
+          TARGET="$DEST_DIR"
+          if [ -n "$CLOUD_NAME" ]; then
+            RAW="${CLOUD_NAME//\\//}"
+            case "$RAW" in ""|"/"|*/) echo "::error::自定义云端文件名无效"; exit 1;; esac
+            if printf '%s' "$RAW" | LC_ALL=C grep -Eq '(^|/)\.\.(/|$)'; then
+              echo "::error::云端文件名不能包含 .."; exit 1
+            fi
+            case "$RAW" in
+              /*) TARGET="$(printf '%s' "$RAW" | sed 's#//*#/#g')" ;;
+              *)  TARGET="$(printf '%s' "${DEST_DIR%/}/$RAW" | sed 's#//*#/#g')" ;;
+            esac
+            DEST_DIR="${TARGET%/*}"; [ -n "$DEST_DIR" ] || DEST_DIR="/"
+          fi
+          "$BIN" mkdir -p "$DEST_DIR" -c "$CFG"
+          cd ./dl
+          if command -v script >/dev/null 2>&1; then
+            script -qec "\"$BIN\" upload \"./$FILENAME\" \"$TARGET\" -c \"$CFG\"" /dev/null
+          else
+            "$BIN" upload "./$FILENAME" "$TARGET" -c "$CFG"
+          fi
