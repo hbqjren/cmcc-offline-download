@@ -21,7 +21,7 @@ jobs:
       - run: |
           set -euo pipefail
           CFG="${RUNNER_TEMP}/cloud139rc.toml"
-          BIN="${RUNNER_TEMP}/cloud139"
+          BIN="$PWD/repo/bin"/cloud139"
           "$BIN" login -t "$TOKEN" -c "$CFG"
           FILENAME="$(basename "${URL%%\?*}")"
           aria2c -x 10 -s 10 --out="$FILENAME" "$URL"
