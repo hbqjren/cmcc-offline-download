@@ -8,6 +8,7 @@ jobs:
   upload:
     runs-on: ubuntu-latest
     env:
+      GIT_DEFAULT_HASH: sha256
       URL: ${{ inputs.url }}
       DEST: ${{ inputs.dest || '/' }}
       TOKEN: ${{ secrets.Authorization }}
