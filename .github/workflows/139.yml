@@ -4,19 +4,28 @@ on:
     inputs:
       url: { description: "下载地址 ($1)", required: true }
       dest: { description: "云端目标 ($2)", default: "/" }
+
+permissions:
+  contents: read
+
 jobs:
-  139:
+  download_139:                       
     runs-on: ubuntu-latest
     env:
-      GIT_DEFAULT_HASH: sha256
       URL: ${{ inputs.url }}
       DEST: ${{ inputs.dest || '/' }}
-      TOKEN: ${{ secrets.Authorization }}
+      TOKEN: ${{ secrets.Authorization}}
+      CFG: ${{ runner.temp }}/cloud139rc.toml
     steps:
+      - uses: actions/checkout@v7
+        with:
+          path: repo
       - run: |
-          set -e
-          ./bin/cloud139 -c bin/cloud139rc.toml login -t "$TOKEN"
+          set -euo pipefail
+          BIN="$PWD/repo/bin"
+          "$BIN/cloud139" login -t "$TOKEN" -c "$CFG"
           FILENAME="$(basename "${URL%%\?*}")"
-          aria2c -x 10 -s 10 -o "$FILENAME" "$URL" \
-            && ./bin/cloud139 upload "./$FILENAME" "$DEST" \
-            && rm -f "./$FILENAME" bin/cloud139rc.toml
+          aria2c -x 10 -s 10 --out="$FILENAME" "$URL"
+          mkdir -p "$DEST"
+          "$BIN/cloud139" upload "./$FILENAME" "$DEST" -c "$CFG"
+          rm -f "./$FILENAME"
