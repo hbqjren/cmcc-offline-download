@@ -1,6 +1,12 @@
 name: 下载并上传到 139 云盘
 on:
   push:
+  workflow_dispatch:
+    inputs:
+      url: { description: "下载地址 ($1)", required: true }
+      dest: { description: "云端目标目录 ($2)", default: "/" }
+      name: { description: "云端文件名（留空=用原文件名）", required: false }
+      filename: { description: "小书签传入的云端文件名（优先于 name）", required: false }
 
 permissions:
   contents: read
@@ -11,7 +17,7 @@ jobs:
     env:
       URL: ${{ inputs.url }}
       DEST: ${{ inputs.dest || '/' }}
-      NAME: ${{ inputs.name }}
+      NAME: ${{ inputs.filename || inputs.name }}
       TOKEN: ${{ secrets.Authorization }}
     steps:
       - uses: actions/checkout@v7
