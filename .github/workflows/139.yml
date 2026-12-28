@@ -15,7 +15,10 @@ jobs:
       URL: ${{ inputs.url }}
       DEST: ${{ inputs.dest || '/' }}
       TOKEN: ${{ secrets.Authorization}}
-      CFG: ${{ runner.temp }}/cloud139rc.toml
+      YAML
+steps:
+  - run: |
+      CFG="${RUNNER_TEMP}/cloud139rc.toml"
     steps:
       - uses: actions/checkout@v7
         with:
