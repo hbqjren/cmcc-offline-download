@@ -1,0 +1,41 @@
+name: 下载并上传到 139 云盘
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: "下载地址 ($1)", required: true }
+      dest: { description: "云端目标目录 ($2)", default: "/" }
+      name: { description: "云端文件名（留空=用原文件名）", required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  download_139:
+    runs-on: ubuntu-latest
+    env:
+      URL: ${{ inputs.url }}
+      DEST: ${{ inputs.dest || '/' }}
+      NAME: ${{ inputs.name }}
+      TOKEN: *** secrets.Authorization }}
+    steps:
+      - run: |
+          set -euo pipefail
+          CFG="${RUNNER_TEMP}/cloud139rc.toml"
+          BIN="${RUNNER_TEMP}/cloud139"
+          sudo apt-get update -qq
+          sudo apt-get install -y aria2
+          curl --fail --location --retry 3 \
+            --output "$BIN" \
+            "https://raw.githubusercontent.com/hbqjren/cmcc-offline-download/main/bin/cloud139"
+          chmod +x "$BIN"
+          "$BIN" login -t "$TOKEN" -c "$CFG"
+          FILENAME="$(basename "${URL%%\?*}")"
+          aria2c -x 10 -s 10 --out="$FILENAME" "$URL"
+
+          # 云端最终路径 = 目标目录 + 指定文件名（未指定则用原文件名）
+          CLOUD_NAME="${NAME:-$FILENAME}"
+          TARGET="${DEST%/}/${CLOUD_NAME}"
+          TARGET="${TARGET//\/\//\/}"
+
+          "$BIN" upload "./$FILENAME" "$TARGET" -c "$CFG"
+          rm -f "./$FILENAME"
